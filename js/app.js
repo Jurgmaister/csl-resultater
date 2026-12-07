@@ -812,6 +812,9 @@
       const dm = driverMap();
       const P = impCur(I), sess = impSessions(I);
       const mism = CORE.raceMismatch(L.races, I.race, P.kind);
+      const plan = sessPlan(L, I);
+      const planIds = plan ? plan.map((k) => "r" + I.round + "-" + k) : [];
+      const planOver = planIds.filter((x) => S.results[x]);
       const rows = P.rows;
       const newOnes = rows.filter((r) => !dm.has(CORE.norm(r.name)));
       const changed = rows.filter((r) => { const d = dm.get(CORE.norm(r.name)); return d && (r.cls === 1 || r.cls === 2) && d.div !== r.cls; });
@@ -825,12 +828,14 @@
         ${newOnes.length ? `<li><b>${newOnes.length}</b> nye førere legges til i førerlisten.</li>` : ""}
         ${changed.length ? `<li><b>${changed.length}</b> førere får ny divisjon fra filen.</li>` : ""}${trackNote}
         ${mism ? `<li class="warn">Filen ser ut til å være <b>${esc(mism)}</b> (${esc(P.kindSrc === "økt" ? "økt" : "poengsystem")} «${esc(P.kind)}»), men du har valgt ${esc(raceLabel(L, I.race))}. Sjekk at du har riktig fil og riktig løp.</li>` : ""}
+        ${plan ? `<li>«Lagre alle» lagrer ${sess.map((s, i) => `${esc(s.name)} som R${I.round} ${esc(raceLabel(L, plan[i]))}`).join(" og ")}.${planOver.length ? ` <span class="warnt">${planOver.length === planIds.length ? (planIds.length === 2 ? "Begge" : "Alle") : planOver.map((x) => esc(raceLabel(L, x.split("-").slice(1).join("-")))).join(" og ")} har resultat fra før, som blir erstattet, og straffer som er satt nullstilles.</span>` : ""}</li>` : ""}
         ${exists ? `<li class="warn">Runde ${I.round} ${esc(raceLabel(L, I.race))} har allerede et resultat. Det blir erstattet, og straffer som er satt nullstilles.</li>` : ""}</ul>
         <div class="tablewrap short"><table class="grid res"><thead><tr><th class="pos">Pos</th><th>Fører</th><th class="num">Div</th><th>Bil</th><th class="num">Runder</th><th class="num">Gap</th><th class="num">Beste</th><th>Status</th></tr></thead><tbody>
         ${rows.map((r) => { const d = dm.get(CORE.norm(r.name)); const div = r.cls === 1 || r.cls === 2 ? r.cls : d ? d.div || 1 : 1;
           return `<tr class="${r.dq ? "isdq" : ""}"><td class="pos">${r.pos}</td><td class="name">${esc(r.name)}${d ? "" : ` <span class="tag">ny</span>`}</td><td class="num"><span class="div d${div}">${div}</span></td><td class="car">${esc(r.car)}</td><td class="num">${r.laps}</td><td class="num mono">${esc(r.gap)}</td><td class="num mono">${esc(r.best)}</td><td>${esc(r.out)}</td></tr>`; }).join("")}
         </tbody></table></div>
-        <div class="row"><button class="btn primary" data-act="saveImport" ${I.busy ? "disabled" : ""}>${I.busy ? "Lagrer…" : "Lagre som R" + I.round + " " + esc(raceLabel(L, I.race))}</button>
+        <div class="row">${plan ? `<button class="btn primary" data-act="saveAllImport" ${I.busy ? "disabled" : ""}>${I.busy ? "Lagrer…" : "Lagre alle " + sess.length + " løp: " + sess.map((s, i) => esc(raceLabel(L, plan[i]))).join(" og ")}</button>` : ""}
+        <button class="btn ${plan ? "" : "primary"}" data-act="saveImport" ${I.busy ? "disabled" : ""}>${I.busy ? "Lagrer…" : (plan ? "Lagre bare R" : "Lagre som R") + I.round + " " + esc(raceLabel(L, I.race))}</button>
         <button class="btn ghost" data-act="clearImport">Velg en annen fil</button></div></section>`;
     }
     return `<div class="viewhead"><div><h2>Importer løp</h2><p class="muted">CSV fra iRaceControl eller iRacing, eller JSON fra iRacing.</p></div></div>
@@ -870,33 +875,49 @@
     render();
   }
 
+  // Hvilket løp i ligaen hver økt i filen hører til; null hvis ikke alle passer entydig
+  function sessPlan(L, I) {
+    const sess = impSessions(I);
+    if (sess.length < 2) return null;
+    const keys = sess.map((s) => { const r = (L.races || []).filter((x) => sessMatch(s.name, x.label)); return r.length === 1 ? r[0].key : null; });
+    return keys.every(Boolean) && new Set(keys).size === keys.length ? keys : null;
+  }
+
+  async function storeResult(L, I, p, race, dm) {
+    const id = "r" + I.round + "-" + race, base = "leagues/" + L.id;
+    const multi = impSessions(I).length > 1;
+    await S.db.doc(base + "/results/" + id).set({ round: I.round, race, format: p.format, source: (I.file || "Innlimt tekst") + (multi ? " · " + p.name : ""),
+      track: p.track || "", date: p.date || "", importedAt: new Date().toISOString(), half: false, pen: {}, rows: p.rows,
+      raceTime: p.raceTime || null, raceTimeSrc: p.raceTimeSrc || "" });
+    for (const r of p.rows) {
+      const d = dm.get(CORE.norm(r.name)); const cls = r.cls === 1 || r.cls === 2 ? r.cls : null;
+      if (!d) { const ref = S.db.collection(base + "/drivers").doc(); await ref.set({ name: r.name, num: r.num || "", div: cls || 1, cust: r.cust || null }); dm.set(CORE.norm(r.name), { id: ref.id, name: r.name, div: cls || 1, num: r.num || "", cust: r.cust || null }); }
+      else {
+        const upd = {};
+        if (cls && d.div !== cls) upd.div = cls;
+        if (r.num && !d.num) upd.num = r.num;
+        if (r.cust && !d.cust) upd.cust = r.cust;
+        if (Object.keys(upd).length) { await S.db.doc(base + "/drivers/" + d.id).update(upd); Object.assign(d, upd); }
+      }
+    }
+    return id;
+  }
+
+  async function setTrack(L, I, p) {
+    if (!((L.rounds || [])[I.round - 1] || {}).track && p.track) {
+      const rounds = (L.rounds || []).map((x) => ({ ...x })); rounds[I.round - 1].track = p.track.split(" – ")[0];
+      await S.db.doc("leagues/" + L.id).update({ rounds });
+    }
+  }
+
+  function doneImport(id) { const I = S.imp; S.sel = id; S.tab = "results"; I.parsed = null; I.file = ""; I.race = null; I.sess = 0; I.saved = []; }
+
   async function saveImport() {
     const L = league(), I = S.imp; if (!L || !I.parsed) return;
     I.busy = true; render();
-    const id = "r" + I.round + "-" + I.race;
-    const p = impCur(I), base = "leagues/" + L.id;
-    const sess = impSessions(I);
-    const ok = await write(async () => {
-      await S.db.doc(base + "/results/" + id).set({ round: I.round, race: I.race, format: p.format, source: (I.file || "Innlimt tekst") + (sess.length > 1 ? " · " + p.name : ""),
-        track: p.track || "", date: p.date || "", importedAt: new Date().toISOString(), half: false, pen: {}, rows: p.rows,
-        raceTime: p.raceTime || null, raceTimeSrc: p.raceTimeSrc || "" });
-      const dm = driverMap();
-      for (const r of p.rows) {
-        const d = dm.get(CORE.norm(r.name)); const cls = r.cls === 1 || r.cls === 2 ? r.cls : null;
-        if (!d) { const ref = S.db.collection(base + "/drivers").doc(); await ref.set({ name: r.name, num: r.num || "", div: cls || 1, cust: r.cust || null }); dm.set(CORE.norm(r.name), { id: ref.id, name: r.name, div: cls || 1 }); }
-        else {
-          const upd = {};
-          if (cls && d.div !== cls) upd.div = cls;
-          if (r.num && !d.num) upd.num = r.num;
-          if (r.cust && !d.cust) upd.cust = r.cust;
-          if (Object.keys(upd).length) await S.db.doc(base + "/drivers/" + d.id).update(upd);
-        }
-      }
-      if (!((L.rounds || [])[I.round - 1] || {}).track && p.track) {
-        const rounds = (L.rounds || []).map((x) => ({ ...x })); rounds[I.round - 1].track = p.track.split(" – ")[0];
-        await S.db.doc("leagues/" + L.id).update({ rounds });
-      }
-    }, "Resultatet er lagret.");
+    const p = impCur(I), sess = impSessions(I);
+    let id = "";
+    const ok = await write(async () => { id = await storeResult(L, I, p, I.race, driverMap()); await setTrack(L, I, p); }, "Resultatet er lagret.");
     I.busy = false;
     if (ok) {
       I.saved.push(I.sess);
@@ -906,8 +927,25 @@
         I.sess = next; const k = raceForSess(L, I);
         I.race = k && k !== I.race ? k : ((L.races || []).find((r) => !S.results["r" + I.round + "-" + r.key] && r.key !== I.race) || {}).key || I.race;
         toast("Lagret. Filen har også " + sess[next].name + ", velg løp og lagre det også.");
-      } else { S.sel = id; S.tab = "results"; I.parsed = null; I.file = ""; I.race = null; I.sess = 0; I.saved = []; }
+      } else doneImport(id);
     }
+    render();
+  }
+
+  // Lagrer alle løpene i filen, hvert som løpet i ligaen med samme navn
+  async function saveAllImport() {
+    const L = league(), I = S.imp; if (!L || !I.parsed) return;
+    const plan = sessPlan(L, I); if (!plan) return;
+    I.busy = true; render();
+    const sess = impSessions(I);
+    let first = "";
+    const ok = await write(async () => {
+      const dm = driverMap();
+      for (let i = 0; i < sess.length; i++) { const id = await storeResult(L, I, sess[i], plan[i], dm); first = first || id; }
+      await setTrack(L, I, sess[0]);
+    }, sess.length + " løp er lagret for runde " + I.round + ".");
+    I.busy = false;
+    if (ok) doneImport(first);
     render();
   }
 
@@ -1072,6 +1110,7 @@
     parsePaste: () => { const t = $("#pasteBox"); if (t && t.value.trim()) parseInto(t.value, ""); },
     clearImport: () => { S.imp.parsed = null; S.imp.file = ""; S.imp.err = ""; S.imp.sess = 0; S.imp.saved = []; render(); },
     saveImport: () => saveImport(),
+    saveAllImport: () => saveAllImport(),
     export: (b) => doExport(b.dataset.kind, b.dataset.fmt),
     cancelConfirm: () => { S.confirm = null; render(); },
     askDelRes: () => { S.confirm = "delRes:" + S.sel; render(); },
