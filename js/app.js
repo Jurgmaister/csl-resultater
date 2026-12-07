@@ -820,7 +820,7 @@
       const sessPick = sess.length > 1 ? `<label class="fld"><span>Filen har ${sess.length} løp. Velg hvilket som skal lagres</span><select data-chg="impSess">${sess.map((s, i) => `<option value="${i}" ${i === I.sess ? "selected" : ""}>${esc(s.name)} · ${s.rows.length} førere${I.saved.includes(i) ? " (lagret)" : ""}</option>`).join("")}</select></label>` : "";
       prev = `<section class="panel"><div class="viewhead"><div><h3>${esc(I.file || "Innlimt tekst")}</h3><p class="muted">${esc(P.format)}${P.track ? " · " + esc(P.track) : ""}${sess.length > 1 ? " · " + esc(P.name) : ""}</p></div></div>${sessPick}
         <ul class="facts"><li><b>${rows.length}</b> førere, <b>${d2}</b> i ${esc((L.d2 && L.d2.name) || "Division 2")}${dq ? `, <b>${dq}</b> diskvalifisert (0 poeng)` : ""}.</li>
-        <li>${P.hasClass ? "Divisjon hentes fra «Car Class ID» i filen (1 = Div 1, 2 = Div 2)." : "Filen har ingen «Car Class ID». Divisjon hentes fra førerlisten, og nye førere legges i Div 1."}</li>
+        <li>${P.hasClass ? "Divisjon hentes fra «Car Class ID» i filen (1 = Div 1, 2 = Div 2)." : "Filen har ingen «Car Class ID» med 1 eller 2. Divisjon hentes fra førerlisten, og nye førere legges i Div 1."}</li>
         ${newOnes.length ? `<li><b>${newOnes.length}</b> nye førere legges til i førerlisten.</li>` : ""}
         ${changed.length ? `<li><b>${changed.length}</b> førere får ny divisjon fra filen.</li>` : ""}${trackNote}
         ${exists ? `<li class="warn">Runde ${I.round} ${esc(raceLabel(L, I.race))} har allerede et resultat. Det blir erstattet, og straffer som er satt nullstilles.</li>` : ""}</ul>

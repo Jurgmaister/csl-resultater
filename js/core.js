@@ -117,7 +117,7 @@ const CORE = (() => {
     }
     out.forEach((r) => { delete r._avg; delete r._rt; });
     return { format: isIRC ? "iRaceControl CSV" : "iRacing CSV", track: meta.track || "", date: meta.date || "", rows: out,
-             hasClass: c.cls >= 0, raceTime, raceTimeSrc };
+             hasClass: out.some((r) => r.cls === 1 || r.cls === 2), raceTime, raceTimeSrc };
   }
 
   /** JSON fra iRacing kan ha flere løpsøkter (f.eks. HEAT 1 og FEATURE). Returnerer første løp
