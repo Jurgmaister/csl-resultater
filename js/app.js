@@ -69,7 +69,7 @@
   async function checkAdmin() {
     S.canWrite = S.session ? await DATA.isAdmin() : false;
     S.canSteward = S.session ? await DATA.isSteward() : false;
-    S.admins = null; S.stewards = null;
+    S.admins = null; S.stewards = null; S.accounts = null;
     if (!S.canWrite && ["import", "setup"].includes(S.tab)) S.tab = "standings";
     if (S.lid) { try { await loadProtestData(S.lid); } catch (e) {} }
     render();
@@ -975,12 +975,32 @@
   }
 
   /* ---------------- oppsett ---------------- */
+  function genPw() {
+    const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", a = new Uint32Array(12); crypto.getRandomValues(a);
+    S.pwSuggest = [...a].map((x) => abc[x % abc.length]).join("");
+    const p = $("#apPw"); if (p) p.value = S.pwSuggest;
+  }
+  /** Etter «Legg til»: fyll inn e-posten og et passordforslag, så arrangøren kan lage kontoen med ett trykk. */
+  function afterAdd(email, who) {
+    S.pwEmail = email;
+    const e = $("#apEmail"); if (e) e.value = email;
+    genPw();
+    const panel = $("#pwPanel"); if (panel) panel.scrollIntoView({ behavior: "smooth", block: "center" });
+    toast(who + " er lagt til. Trykk «Sett passordet» for å lage kontoen, og gi passordet til personen.");
+  }
   function viewSetup(L) {
     if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     if (!S.admins && !S.adminsLoading) { S.adminsLoading = true; DATA.listAdmins().then((a) => { S.admins = a; S.adminsLoading = false; softRender(); }).catch(() => { S.adminsLoading = false; }); }
     if (!S.stewards && !S.stewardsLoading && Array.isArray(S.protests)) { S.stewardsLoading = true; DATA.listStewards().then((a) => { S.stewards = a; S.stewardsLoading = false; softRender(); }).catch(() => { S.stewardsLoading = false; }); }
+    if (S.admins && (S.stewards || !Array.isArray(S.protests)) && S.accounts == null && !S.accLoading) {
+      S.accLoading = true;
+      DATA.accounts([...S.admins, ...(S.stewards || [])].map((a) => a.email)).then((set) => { S.accounts = set || false; S.accLoading = false; softRender(); }).catch(() => { S.accounts = false; S.accLoading = false; });
+    }
+    const noAcc = (email) => S.accounts instanceof Set && !S.accounts.has(String(email).toLowerCase());
+    const accTag = (email) => noAcc(email) ? ` <span class="tag noacc" title="Kan ikke logge inn ennå. Trykk «Passord» og «Sett passordet» for å lage kontoen.">ingen konto</span>` : "";
+    const accHint = (list) => (list || []).some((a) => noAcc(a.email)) ? `<p class="small warnt">De som er merket «ingen konto» kan ikke logge inn ennå, og får ingen e-post. Trykk «Passord», lag et passord og trykk «Sett passordet». Da opprettes kontoen, og du gir passordet til personen.</p>` : "";
     const P = D.protests;
     const hours = (field) => `<select data-dr="protests.${field}" data-num="1">${[12, 24, 48, 72, 96, 168].map((h) => `<option value="${h}" ${+P[field] === h ? "selected" : ""}>${h === 168 ? "1 uke" : h + " timer"}</option>`).join("")}</select>`;
     const protestPanels = !Array.isArray(S.protests)
@@ -999,7 +1019,8 @@
         <label class="fld"><span>Regler (én per linje)</span><textarea rows="15" data-dr="protests.rulesText">${esc((P.rules || []).join("\n"))}</textarea></label>
         <p class="muted small">Sist i listen: <b>${esc(CORE.RULE_OTHER)}</b></p></section>
       <section class="panel"><h3>Stewards</h3><p class="muted small">Stewards kan behandle og avgjøre protester, men ikke endre oppsett eller importere resultater. Arrangører kan også avgjøre protester.</p>
-        ${S.stewards ? (S.stewards.length ? `<ul class="admins">${S.stewards.map((a) => `<li><span>${esc(a.email)}</span><span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmSteward" data-email="${esc(a.email)}">Fjern</button></span></li>`).join("")}</ul>` : `<p class="small muted">Ingen stewards ennå.</p>`) : `<p class="muted small">Henter…</p>`}
+        ${S.stewards ? (S.stewards.length ? `<ul class="admins">${S.stewards.map((a) => `<li><span>${esc(a.email)}${accTag(a.email)}</span><span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmSteward" data-email="${esc(a.email)}">Fjern</button></span></li>`).join("")}</ul>` : `<p class="small muted">Ingen stewards ennå.</p>`) : `<p class="muted small">Henter…</p>`}
+        ${accHint(S.stewards)}
         <form data-form="addSteward" class="addrow"><input id="stewardEmail" type="email" placeholder="e-post til ny steward" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
         <p class="muted small">Stewarden logger inn med samme e-postadresse. Førere sender inn protester uten å logge inn.</p></section>`;
     return `<div class="viewhead"><div><h2>Oppsett</h2><p class="muted">Endringer gjelder alle i arrangørgruppa når du trykker Lagre.</p></div>
@@ -1029,18 +1050,19 @@
         <p class="muted small">Divisjon hentes fra «Car Class ID» i resultatfilen når den finnes (1 = Div 1, 2 = Div 2). Ellers brukes divisjonen i førerlisten.</p></section>
       <section class="panel"><h3>Arrangører</h3><p class="muted small">Disse kan logge inn og importere, redigere og slette i alle ligaer.</p>
         ${S.admins ? `<ul class="admins">${S.admins.map((a) => { const me = S.session && a.email === (S.session.user.email || "").toLowerCase();
-          return `<li><span>${esc(a.email)}${me ? ` <span class="tag">deg</span>` : ""}</span>${me ? "" : `<span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmAdmin" data-email="${esc(a.email)}">Fjern</button></span>`}</li>`; }).join("")}</ul>`
+          return `<li><span>${esc(a.email)}${me ? ` <span class="tag">deg</span>` : accTag(a.email)}</span>${me ? "" : `<span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmAdmin" data-email="${esc(a.email)}">Fjern</button></span>`}</li>`; }).join("")}</ul>`
           : `<p class="muted small">Henter…</p>`}
+        ${accHint(S.admins)}
         <form data-form="addAdmin" class="addrow"><input id="adminEmail" type="email" placeholder="e-post til ny arrangør" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
-        <p class="muted small">Den nye arrangøren logger inn med samme e-postadresse.</p></section>
+        <p class="muted small">«Legg til» gir e-posten rettigheter, men lager ingen konto og sender ingen e-post. Etterpå lager du et passord under «Passord for brukere» og gir det til personen.</p></section>
       <section class="panel" id="pwPanel"><h3>Passord for brukere</h3>
-        <p class="muted small">Hjelp en arrangør eller steward som har glemt passordet. Send en lenke på e-post, eller sett et midlertidig passord og gi det til personen. Finnes ingen konto med e-posten, opprettes den.</p>
+        <p class="muted small">Lag konto til en ny arrangør eller steward, eller hjelp en som har glemt passordet. «Sett passordet» lager kontoen hvis den ikke finnes, og du gir passordet til personen. «Send lenke» virker bare for en konto som finnes.</p>
         <form data-form="adminPw" class="stack">
           <label class="fld"><span>E-post</span><input id="apEmail" type="email" required autocomplete="off" value="${esc(S.pwEmail || "")}" /></label>
-          <label class="fld"><span>Midlertidig passord (minst 8 tegn)</span><span class="pwrow"><input id="apPw" type="text" minlength="8" autocomplete="new-password" spellcheck="false" /><button class="btn sm ghost" type="button" data-act="genPw">Lag forslag</button></span></label>
+          <label class="fld"><span>Midlertidig passord (minst 8 tegn)</span><span class="pwrow"><input id="apPw" type="text" minlength="8" autocomplete="new-password" spellcheck="false" value="${esc(S.pwSuggest || "")}" /><button class="btn sm ghost" type="button" data-act="genPw">Lag forslag</button></span></label>
           <div class="row"><button class="btn" type="submit" data-v="link">Send lenke for nytt passord</button><button class="btn primary" type="submit" data-v="set">Sett passordet</button></div>
         </form>
-        <p class="muted small">Supabase sender bare noen få e-poster i timen med den innebygde e-posttjenesten. Med midlertidig passord kan personen logge inn med en gang, og bytte passord ved å trykke på e-postadressen sin øverst.</p></section>
+        <p class="muted small">Supabase sender bare noen få e-poster i timen med den innebygde e-posttjenesten, og e-posten kommer ikke alltid fram. Med midlertidig passord kan personen logge inn med en gang, og bytte passord ved å trykke på e-postadressen sin øverst.</p></section>
       ${protestPanels}
       <section class="panel danger"><h3>Slett liga</h3><p class="muted small">Sletter oppsett, førere og alle resultater for «${esc(L.name)}» for alle i gruppa.</p>
         ${conf ? `<span class="confirm">Er du sikker? <button class="btn sm danger" data-act="delLeague">Slett ligaen</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDelLeague">Slett liga</button>`}</section>
@@ -1173,10 +1195,7 @@
       if (S.tab !== "setup") { S.tab = "setup"; render(); }
       const e = $("#apEmail"); if (e) { e.value = b.dataset.email; $("#pwPanel").scrollIntoView({ behavior: "smooth", block: "center" }); const p = $("#apPw"); if (p) p.focus(); }
     },
-    genPw: () => {
-      const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", a = new Uint32Array(12); crypto.getRandomValues(a);
-      const p = $("#apPw"); if (p) p.value = [...a].map((x) => abc[x % abc.length]).join("");
-    },
+    genPw: () => genPw(),
     rmSteward: async (b) => { const ok = await write(() => DATA.removeSteward(b.dataset.email), "Stewarden er fjernet."); if (ok) { S.stewards = null; render(); } },
     addRace: () => { const D = S.draft; let k = "R" + (D.races.length + 1); while (D.races.find((r) => r.key === k)) k += "x"; D.races.push({ key: k, label: "Race " + (D.races.length + 1), short: "R" + (D.races.length + 1) }); render(); },
     rmRace: (b) => { S.draft.races.splice(+b.dataset.i, 1); render(); },
@@ -1314,6 +1333,8 @@
       const email = $("#apEmail").value.trim(), pw = $("#apPw").value, how = (e.submitter && e.submitter.dataset.v) || "set";
       S.pwEmail = email; if (!email) return;
       if (how === "link") {
+        const set = await DATA.accounts([email]).catch(() => null);
+        if (set && !set.has(email.toLowerCase())) { toast(email + " har ingen konto ennå, så ingen e-post kan sendes. Lag et passord og trykk «Sett passordet», så opprettes kontoen.", "err"); return; }
         await write(() => DATA.sendReset(email, location.origin + location.pathname), "Lenken er sendt til " + email + ", hvis kontoen finnes.");
         return;
       }
@@ -1321,19 +1342,19 @@
       const cfg = window.CSL_CONFIG || {};
       let res = "";
       const ok = await write(async () => { res = await DATA.setPassword(email, pw, cfg.supabaseUrl, cfg.supabaseAnonKey); }, null);
-      if (ok) { toast(res === "created" ? "Kontoen er opprettet med passordet. Gi det til personen." : "Passordet er satt. Gi det til personen."); $("#apPw").value = ""; }
+      if (ok) { toast(res === "created" ? "Kontoen er opprettet med passordet. Gi det til personen." : "Passordet er satt. Gi det til personen."); $("#apPw").value = ""; S.pwSuggest = ""; if (res === "created") { S.accounts = null; render(); } }
       return;
     }
     if (f.dataset.form === "addSteward") {
       const email = $("#stewardEmail").value.trim(); if (!email) return;
-      const ok = await write(() => DATA.addSteward(email), "Stewarden er lagt til.");
-      if (ok) { S.stewards = null; render(); }
+      const ok = await write(() => DATA.addSteward(email), null);
+      if (ok) { S.stewards = null; S.accounts = null; render(); afterAdd(email, "Stewarden"); }
       return;
     }
     if (f.dataset.form === "addAdmin") {
       const email = $("#adminEmail").value.trim(); if (!email) return;
-      const ok = await write(() => DATA.addAdmin(email), "Arrangøren er lagt til.");
-      if (ok) { S.admins = null; render(); }
+      const ok = await write(() => DATA.addAdmin(email), null);
+      if (ok) { S.admins = null; S.accounts = null; render(); afterAdd(email, "Arrangøren"); }
       return;
     }
     if (f.dataset.form === "newLeague") {

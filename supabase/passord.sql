@@ -25,3 +25,15 @@ end;
 $$;
 revoke all on function public.admin_set_password(text, text) from public, anon;
 grant execute on function public.admin_set_password(text, text) to authenticated;
+
+-- Gir de av e-postene som har en konto (små bokstaver). Brukes for å vise «ingen konto» i Oppsett.
+create or replace function public.admin_accounts(p_emails text[])
+returns text[]
+language sql stable security definer set search_path = public, auth
+as $$
+  select coalesce(array_agg(lower(u.email)), '{}')
+    from auth.users u
+   where public.is_admin() and lower(u.email) = any (select lower(trim(e)) from unnest(p_emails) e);
+$$;
+revoke all on function public.admin_accounts(text[]) from public, anon;
+grant execute on function public.admin_accounts(text[]) to authenticated;

@@ -139,7 +139,14 @@ const DATA = (() => {
     return "created";
   }
 
+  /** E-postene i listen som har en konto, som Set. null hvis funksjonen ikke finnes i databasen ennå. */
+  async function accounts(emails) {
+    const { data, error } = await sb.rpc("admin_accounts", { p_emails: emails.map((e) => e.trim().toLowerCase()) });
+    if (missing(error)) return null;
+    err(error); return new Set(data || []);
+  }
+
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
   return { init, db, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
-           loadProtests, loadEvents, isSteward, quota, fileProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, sendReset, setPassword };
+           loadProtests, loadEvents, isSteward, quota, fileProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, sendReset, setPassword, accounts };
 })();
