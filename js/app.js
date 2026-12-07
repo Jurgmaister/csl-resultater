@@ -4,7 +4,7 @@
     db: null, sb: null, session: null, dl: null, canWrite: false, login: false, loginMode: "in", loginSent: "", loginEmail: "", admins: null, ready: false, slow: false, offline: false,
     leagues: [], lid: null, drivers: [], results: {}, unsubs: [],
     tab: "standings", stMode: "all", resMode: "all", sel: null,
-    imp: { round: 1, race: null, parsed: null, file: "", err: "", paste: false, busy: false },
+    imp: { round: 1, race: null, parsed: null, sess: 0, saved: [], file: "", err: "", paste: false, busy: false },
     draft: null, draftFor: null, confirm: null, newLeague: false, q: "", pending: false, busy: "",
     // protester: protests = null betyr at tabellene ikke finnes i databasen ennå
     protests: null, pevents: [], canSteward: false, stewards: null, quota: {},
@@ -789,6 +789,13 @@
   }
 
   /* ---------------- import ---------------- */
+  // JSON fra iRacing kan ha flere løpsøkter (HEAT 1, FEATURE); I.sess er den som vises og lagres
+  const impSessions = (I) => (I.parsed && I.parsed.sessions) || [];
+  const impCur = (I) => impSessions(I)[I.sess] || I.parsed;
+  const sessMatch = (a, b) => { a = CORE.norm(a); b = CORE.norm(b); return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); };
+  function sessForRace(L, I) { const lab = raceLabel(L, I.race); return impSessions(I).findIndex((s) => sessMatch(s.name, lab)); }
+  function raceForSess(L, I) { const s = impSessions(I)[I.sess]; const r = s && (L.races || []).find((x) => sessMatch(s.name, x.label)); return r ? r.key : null; }
+
   function viewImport(L) {
     const I = S.imp;
     const keys = CORE.raceKeys(L);
@@ -803,15 +810,17 @@
     let prev = "";
     if (I.parsed) {
       const dm = driverMap();
-      const rows = I.parsed.rows;
+      const P = impCur(I), sess = impSessions(I);
+      const rows = P.rows;
       const newOnes = rows.filter((r) => !dm.has(CORE.norm(r.name)));
       const changed = rows.filter((r) => { const d = dm.get(CORE.norm(r.name)); return d && (r.cls === 1 || r.cls === 2) && d.div !== r.cls; });
       const d2 = rows.filter((r) => (r.cls === 1 || r.cls === 2 ? r.cls : (dm.get(CORE.norm(r.name)) || {}).div || 1) === 2).length;
       const dq = rows.filter((r) => r.dq).length;
-      const trackNote = !((L.rounds || [])[I.round - 1] || {}).track && I.parsed.track ? `<li>Banen for runde ${I.round} settes til «${esc(I.parsed.track)}».</li>` : "";
-      prev = `<section class="panel"><div class="viewhead"><div><h3>${esc(I.file || "Innlimt tekst")}</h3><p class="muted">${esc(I.parsed.format)}${I.parsed.track ? " · " + esc(I.parsed.track) : ""}</p></div></div>
+      const trackNote = !((L.rounds || [])[I.round - 1] || {}).track && P.track ? `<li>Banen for runde ${I.round} settes til «${esc(P.track)}».</li>` : "";
+      const sessPick = sess.length > 1 ? `<label class="fld"><span>Filen har ${sess.length} løp. Velg hvilket som skal lagres</span><select data-chg="impSess">${sess.map((s, i) => `<option value="${i}" ${i === I.sess ? "selected" : ""}>${esc(s.name)} · ${s.rows.length} førere${I.saved.includes(i) ? " (lagret)" : ""}</option>`).join("")}</select></label>` : "";
+      prev = `<section class="panel"><div class="viewhead"><div><h3>${esc(I.file || "Innlimt tekst")}</h3><p class="muted">${esc(P.format)}${P.track ? " · " + esc(P.track) : ""}${sess.length > 1 ? " · " + esc(P.name) : ""}</p></div></div>${sessPick}
         <ul class="facts"><li><b>${rows.length}</b> førere, <b>${d2}</b> i ${esc((L.d2 && L.d2.name) || "Division 2")}${dq ? `, <b>${dq}</b> diskvalifisert (0 poeng)` : ""}.</li>
-        <li>${I.parsed.hasClass ? "Divisjon hentes fra «Car Class ID» i filen (1 = Div 1, 2 = Div 2)." : "Filen har ingen «Car Class ID». Divisjon hentes fra førerlisten, og nye førere legges i Div 1."}</li>
+        <li>${P.hasClass ? "Divisjon hentes fra «Car Class ID» i filen (1 = Div 1, 2 = Div 2)." : "Filen har ingen «Car Class ID». Divisjon hentes fra førerlisten, og nye førere legges i Div 1."}</li>
         ${newOnes.length ? `<li><b>${newOnes.length}</b> nye førere legges til i førerlisten.</li>` : ""}
         ${changed.length ? `<li><b>${changed.length}</b> førere får ny divisjon fra filen.</li>` : ""}${trackNote}
         ${exists ? `<li class="warn">Runde ${I.round} ${esc(raceLabel(L, I.race))} har allerede et resultat. Det blir erstattet, og straffer som er satt nullstilles.</li>` : ""}</ul>
@@ -846,11 +855,15 @@
     rd.readAsText(f, "utf-8");
   }
   function parseInto(text, name) {
-    const I = S.imp; I.err = ""; I.parsed = null; I.file = name;
+    const I = S.imp; I.err = ""; I.parsed = null; I.file = name; I.sess = 0; I.saved = [];
     try {
       I.parsed = CORE.parseFile(name, text);
       const L = league(); const p = I.parsed;
       if (p.track && L) { const i = (L.rounds || []).findIndex((rd) => rd.track && CORE.norm(p.track).startsWith(CORE.norm(rd.track).split(" – ")[0])); if (i >= 0) I.round = i + 1; }
+      if (L && impSessions(I).length > 1) {
+        const i = I.race ? sessForRace(L, I) : -1;
+        if (i >= 0) I.sess = i; else { const k = raceForSess(L, I); if (k) I.race = k; }
+      }
     } catch (e) { I.err = e.message || "Filen kunne ikke leses."; }
     render();
   }
@@ -859,9 +872,10 @@
     const L = league(), I = S.imp; if (!L || !I.parsed) return;
     I.busy = true; render();
     const id = "r" + I.round + "-" + I.race;
-    const p = I.parsed, base = "leagues/" + L.id;
+    const p = impCur(I), base = "leagues/" + L.id;
+    const sess = impSessions(I);
     const ok = await write(async () => {
-      await S.db.doc(base + "/results/" + id).set({ round: I.round, race: I.race, format: p.format, source: I.file || "Innlimt tekst",
+      await S.db.doc(base + "/results/" + id).set({ round: I.round, race: I.race, format: p.format, source: (I.file || "Innlimt tekst") + (sess.length > 1 ? " · " + p.name : ""),
         track: p.track || "", date: p.date || "", importedAt: new Date().toISOString(), half: false, pen: {}, rows: p.rows,
         raceTime: p.raceTime || null, raceTimeSrc: p.raceTimeSrc || "" });
       const dm = driverMap();
@@ -882,7 +896,16 @@
       }
     }, "Resultatet er lagret.");
     I.busy = false;
-    if (ok) { S.sel = id; S.tab = "results"; I.parsed = null; I.file = ""; I.race = null; }
+    if (ok) {
+      I.saved.push(I.sess);
+      const next = sess.findIndex((s, i) => !I.saved.includes(i));
+      if (next >= 0) {
+        // flere løp i samme fil: bli i Importer med neste løp valgt
+        I.sess = next; const k = raceForSess(L, I);
+        I.race = k && k !== I.race ? k : ((L.races || []).find((r) => !S.results["r" + I.round + "-" + r.key] && r.key !== I.race) || {}).key || I.race;
+        toast("Lagret. Filen har også " + sess[next].name + ", velg løp og lagre det også.");
+      } else { S.sel = id; S.tab = "results"; I.parsed = null; I.file = ""; I.race = null; I.sess = 0; I.saved = []; }
+    }
     render();
   }
 
@@ -1045,7 +1068,7 @@
     importFor: (b) => { S.imp.round = +b.dataset.round; S.imp.race = b.dataset.race; S.tab = "import"; render(); },
     togglePaste: () => { S.imp.paste = !S.imp.paste; render(); },
     parsePaste: () => { const t = $("#pasteBox"); if (t && t.value.trim()) parseInto(t.value, ""); },
-    clearImport: () => { S.imp.parsed = null; S.imp.file = ""; S.imp.err = ""; render(); },
+    clearImport: () => { S.imp.parsed = null; S.imp.file = ""; S.imp.err = ""; S.imp.sess = 0; S.imp.saved = []; render(); },
     saveImport: () => saveImport(),
     export: (b) => doExport(b.dataset.kind, b.dataset.fmt),
     cancelConfirm: () => { S.confirm = null; render(); },
@@ -1317,7 +1340,8 @@
       return;
     }
     if (c === "impRound") { S.imp.round = +t.value; render(); }
-    if (c === "impRace") { S.imp.race = t.value; render(); }
+    if (c === "impRace") { S.imp.race = t.value; const L = league(), i = L ? sessForRace(L, S.imp) : -1; if (i >= 0) S.imp.sess = i; render(); }
+    if (c === "impSess") { S.imp.sess = +t.value; const L = league(), k = L ? raceForSess(L, S.imp) : null; if (k) S.imp.race = k; render(); }
     if (c === "file" && t.files[0]) readFile(t.files[0]);
     if (c === "raceTime") {
       const v = t.value.trim(); const sec = v ? CORE.secs(v) : null;

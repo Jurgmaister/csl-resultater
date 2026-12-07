@@ -120,12 +120,26 @@ const CORE = (() => {
              hasClass: c.cls >= 0, raceTime, raceTimeSrc };
   }
 
+  /** JSON fra iRacing kan ha flere løpsøkter (f.eks. HEAT 1 og FEATURE). Returnerer første løp
+      med `sessions` = alle løpsøktene, hver med `name` og samme felter som et vanlig resultat. */
   function parseJSON(text) {
     let d = JSON.parse(text);
     if (d.data && d.data.session_results) d = d.data;
     const sr = d.session_results;
     if (!Array.isArray(sr)) throw new Error("JSON-filen har ingen «session_results». Velg en resultatfil fra iRacing.");
-    const race = sr.find((s) => /race/i.test(s.simsession_type_name || s.simsession_name || "")) || sr[sr.length - 1];
+    let races = sr.filter((s) => s.simsession_type === 6 || /race/i.test(s.simsession_type_name || s.simsession_name || ""));
+    if (!races.length) races = [sr[sr.length - 1]];
+    const sessions = [];
+    let firstErr = null;
+    for (const s of races) {
+      try { sessions.push({ name: s.simsession_name || s.simsession_type_name || "Race", ...jsonSession(d, s) }); }
+      catch (e) { firstErr = firstErr || e; }
+    }
+    if (!sessions.length) throw firstErr;
+    return { ...sessions[0], sessions };
+  }
+
+  function jsonSession(d, race) {
     let res = (race.results || []).filter((r) => r.finish_position >= 0);
     res = res.filter((r) => {
       const dr = (r.driver_results && r.driver_results[0]) || r;
@@ -167,7 +181,7 @@ const CORE = (() => {
     rows.forEach((r) => delete r._avg);
     const t = d.track || {};
     const track = [t.track_name, t.config_name].filter(Boolean).join(" – ");
-    return { format: "iRacing JSON", track, date: d.start_time || "", rows, hasClass: true, raceTime, raceTimeSrc: raceTime ? "beregnet" : "" };
+    return { format: "iRacing JSON", track, date: d.start_time || "", rows, hasClass: rows.some((r) => r.cls === 1 || r.cls === 2), raceTime, raceTimeSrc: raceTime ? "beregnet" : "" };
   }
 
   function parseFile(name, text) {
