@@ -68,6 +68,11 @@ const CORE = (() => {
       meta.date = String(rows[1][0] || "").trim();
       meta.track = String(rows[1][1] || "").trim();
     }
+    // «Points System» fra iRacing sier ofte hvilket løp filen er, f.eks. «Normal CSL Heat»
+    for (let i = 0; i < h - 1; i++) {
+      const k = rows[i].findIndex((x) => String(x).trim() === "Points System");
+      if (k >= 0) { meta.kind = String(rows[i + 1][k] || "").trim(); break; }
+    }
     const hdr = rows[h].map((x) => String(x).trim().toLowerCase());
     const col = (n) => hdr.indexOf(n.toLowerCase());
     const isIRC = col("Car Type") >= 0;
@@ -116,7 +121,7 @@ const CORE = (() => {
       else if (avg && avg > 0 && w.laps > 0) { raceTime = Math.round(avg * w.laps * 1000) / 1000; raceTimeSrc = "beregnet"; }
     }
     out.forEach((r) => { delete r._avg; delete r._rt; });
-    return { format: isIRC ? "iRaceControl CSV" : "iRacing CSV", track: meta.track || "", date: meta.date || "", rows: out,
+    return { format: isIRC ? "iRaceControl CSV" : "iRacing CSV", track: meta.track || "", date: meta.date || "", rows: out, kind: meta.kind || "", kindSrc: meta.kind ? "poengsystem" : "",
              hasClass: out.some((r) => r.cls === 1 || r.cls === 2), raceTime, raceTimeSrc };
   }
 
@@ -132,7 +137,8 @@ const CORE = (() => {
     const sessions = [];
     let firstErr = null;
     for (const s of races) {
-      try { sessions.push({ name: s.simsession_name || s.simsession_type_name || "Race", ...jsonSession(d, s) }); }
+      try { const name = s.simsession_name || s.simsession_type_name || "Race";
+             sessions.push({ name, kind: name, kindSrc: "økt", ...jsonSession(d, s) }); }
       catch (e) { firstErr = firstErr || e; }
     }
     if (!sessions.length) throw firstErr;
@@ -182,6 +188,18 @@ const CORE = (() => {
     const t = d.track || {};
     const track = [t.track_name, t.config_name].filter(Boolean).join(" – ");
     return { format: "iRacing JSON", track, date: d.start_time || "", rows, hasClass: rows.some((r) => r.cls === 1 || r.cls === 2), raceTime, raceTimeSrc: raceTime ? "beregnet" : "" };
+  }
+
+  /** Sjekker om filen ser ut til å være et annet løp enn det som er valgt. `kind` er tekst fra filen
+      (poengsystem eller øktnavn). Gir etiketten til løpet filen ser ut til å være, eller null. */
+  function raceMismatch(races, key, kind) {
+    const k = norm(kind);
+    if (!k) return null;
+    const words = new Set(k.split(/[^a-z0-9æøåäöü]+/i).filter(Boolean));
+    const hit = (r) => { const w = norm(r.label).split(" ")[0]; return !!w && words.has(w); };
+    const hits = (races || []).filter(hit);
+    if (!hits.length || hits.some((r) => r.key === key)) return null;
+    return hits[0].label;
   }
 
   function parseFile(name, text) {
@@ -375,7 +393,7 @@ const CORE = (() => {
     return base.getTime() + (+cfg.deadlineH || 0) * 3600000;
   }
 
-  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, computeRace, computeStandings, raceKeys,
+  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, raceKeys,
            cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, protestPens, protestDeadline };
 })();
 if (typeof module !== "undefined") module.exports = CORE;

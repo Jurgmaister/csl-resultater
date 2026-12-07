@@ -811,6 +811,7 @@
     if (I.parsed) {
       const dm = driverMap();
       const P = impCur(I), sess = impSessions(I);
+      const mism = CORE.raceMismatch(L.races, I.race, P.kind);
       const rows = P.rows;
       const newOnes = rows.filter((r) => !dm.has(CORE.norm(r.name)));
       const changed = rows.filter((r) => { const d = dm.get(CORE.norm(r.name)); return d && (r.cls === 1 || r.cls === 2) && d.div !== r.cls; });
@@ -823,6 +824,7 @@
         <li>${P.hasClass ? "Divisjon hentes fra «Car Class ID» i filen (1 = Div 1, 2 = Div 2)." : "Filen har ingen «Car Class ID» med 1 eller 2. Divisjon hentes fra førerlisten, og nye førere legges i Div 1."}</li>
         ${newOnes.length ? `<li><b>${newOnes.length}</b> nye førere legges til i førerlisten.</li>` : ""}
         ${changed.length ? `<li><b>${changed.length}</b> førere får ny divisjon fra filen.</li>` : ""}${trackNote}
+        ${mism ? `<li class="warn">Filen ser ut til å være <b>${esc(mism)}</b> (${esc(P.kindSrc === "økt" ? "økt" : "poengsystem")} «${esc(P.kind)}»), men du har valgt ${esc(raceLabel(L, I.race))}. Sjekk at du har riktig fil og riktig løp.</li>` : ""}
         ${exists ? `<li class="warn">Runde ${I.round} ${esc(raceLabel(L, I.race))} har allerede et resultat. Det blir erstattet, og straffer som er satt nullstilles.</li>` : ""}</ul>
         <div class="tablewrap short"><table class="grid res"><thead><tr><th class="pos">Pos</th><th>Fører</th><th class="num">Div</th><th>Bil</th><th class="num">Runder</th><th class="num">Gap</th><th class="num">Beste</th><th>Status</th></tr></thead><tbody>
         ${rows.map((r) => { const d = dm.get(CORE.norm(r.name)); const div = r.cls === 1 || r.cls === 2 ? r.cls : d ? d.div || 1 : 1;
