@@ -131,14 +131,27 @@ const DATA = (() => {
     err(error);
     if (data) return "set";
     // Ingen konto: lag den med en egen klient, slik at arrangøren ikke blir logget ut
-    const tmp = window.supabase.createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "csl-tmp-signup" } });
-    const r = await tmp.auth.signUp({ email: e, password });
+    const r = await tmpClient(url, key).auth.signUp({ email: e, password });
     if (r.error) throw new Error(r.error.message);
     ({ data, error } = await sb.rpc("admin_set_password", { p_email: e, p_password: password })); // bekrefter e-posten
     err(error);
     return "created";
   }
 
+  function tmpClient(url, key) {
+    return window.supabase.createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "csl-tmp-signup" } });
+  }
+  /** Lager konto med passordet hvis e-posten ikke har en. Rører aldri en konto som finnes. Gir "created" eller "exists". */
+  async function createAccount(email, password, url, key) {
+    const e = email.trim().toLowerCase();
+    const r = await tmpClient(url, key).auth.signUp({ email: e, password });
+    if (r.error) { if (/already|registered|exists/i.test(r.error.message || "")) return "exists"; throw new Error(r.error.message); }
+    const u = r.data && r.data.user;
+    if (u && Array.isArray(u.identities) && u.identities.length === 0) return "exists"; // Supabase skjuler at kontoen finnes
+    const { error } = await sb.rpc("admin_set_password", { p_email: e, p_password: password }); // bekrefter e-posten
+    if (error && !missing(error)) err(error);
+    return "created";
+  }
   /** E-postene i listen som har en konto, som Set. null hvis funksjonen ikke finnes i databasen ennå. */
   async function accounts(emails) {
     const { data, error } = await sb.rpc("admin_accounts", { p_emails: emails.map((e) => e.trim().toLowerCase()) });
@@ -148,5 +161,5 @@ const DATA = (() => {
 
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
   return { init, db, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
-           loadProtests, loadEvents, isSteward, quota, fileProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, sendReset, setPassword, accounts };
+           loadProtests, loadEvents, isSteward, quota, fileProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, sendReset, setPassword, createAccount, accounts };
 })();

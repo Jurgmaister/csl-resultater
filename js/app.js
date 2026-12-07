@@ -980,13 +980,26 @@
     S.pwSuggest = [...a].map((x) => abc[x % abc.length]).join("");
     const p = $("#apPw"); if (p) p.value = S.pwSuggest;
   }
-  /** Etter «Legg til»: fyll inn e-posten og et passordforslag, så arrangøren kan lage kontoen med ett trykk. */
-  function afterAdd(email, who) {
-    S.pwEmail = email;
-    const e = $("#apEmail"); if (e) e.value = email;
-    genPw();
-    const panel = $("#pwPanel"); if (panel) panel.scrollIntoView({ behavior: "smooth", block: "center" });
-    toast(who + " er lagt til. Trykk «Sett passordet» for å lage kontoen, og gi passordet til personen.");
+  /** Etter «Legg til»: lag konto med et tilfeldig passord, og vis passordet så det kan gis til personen. */
+  async function afterAdd(email, who, kind) {
+    const cfg = window.CSL_CONFIG || {};
+    genPw(); const pw = S.pwSuggest; S.pwSuggest = "";
+    try {
+      const res = await DATA.createAccount(email, pw, cfg.supabaseUrl, cfg.supabaseAnonKey);
+      S.accounts = null;
+      if (res === "created") { S.newAcc = { email: email.trim().toLowerCase(), pw, kind }; render(); toast(who + " er lagt til, og kontoen er opprettet."); }
+      else { S.newAcc = null; render(); toast(who + " er lagt til. Personen har konto fra før og logger inn med sitt vanlige passord."); }
+    } catch (e) {
+      S.pwEmail = email; S.pwSuggest = pw; render();
+      const panel = $("#pwPanel"); if (panel) panel.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast(who + " er lagt til, men kontoen kunne ikke opprettes: " + ((e && e.message) || "ukjent feil") + ". Trykk «Sett passordet» for å prøve igjen.", "err");
+    }
+  }
+  function newAccBox(kind) {
+    const N = S.newAcc; if (!N || N.kind !== kind) return "";
+    return `<div class="newacc"><p>Kontoen til <b>${esc(N.email)}</b> er opprettet. Passord: <code>${esc(N.pw)}</code></p>
+      <p class="small muted">Gi e-post og passord til personen, f.eks. på Discord. Passordet vises bare nå. Personen kan bytte det etter innlogging ved å trykke på e-postadressen sin øverst.</p>
+      <div class="row"><button class="btn sm" data-act="copyNewAcc">Kopier innlogging</button><button class="btn sm ghost" data-act="hideNewAcc">Ferdig</button></div></div>`;
   }
   function viewSetup(L) {
     if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
@@ -1020,9 +1033,9 @@
         <p class="muted small">Sist i listen: <b>${esc(CORE.RULE_OTHER)}</b></p></section>
       <section class="panel"><h3>Stewards</h3><p class="muted small">Stewards kan behandle og avgjøre protester, men ikke endre oppsett eller importere resultater. Arrangører kan også avgjøre protester.</p>
         ${S.stewards ? (S.stewards.length ? `<ul class="admins">${S.stewards.map((a) => `<li><span>${esc(a.email)}${accTag(a.email)}</span><span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmSteward" data-email="${esc(a.email)}">Fjern</button></span></li>`).join("")}</ul>` : `<p class="small muted">Ingen stewards ennå.</p>`) : `<p class="muted small">Henter…</p>`}
-        ${accHint(S.stewards)}
+        ${accHint(S.stewards)}${newAccBox("steward")}
         <form data-form="addSteward" class="addrow"><input id="stewardEmail" type="email" placeholder="e-post til ny steward" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
-        <p class="muted small">Stewarden logger inn med samme e-postadresse. Førere sender inn protester uten å logge inn.</p></section>`;
+        <p class="muted small">«Legg til» lager også kontoen med et tilfeldig passord, som du gir til stewarden. Har personen konto fra før, beholdes passordet. Førere sender inn protester uten å logge inn.</p></section>`;
     return `<div class="viewhead"><div><h2>Oppsett</h2><p class="muted">Endringer gjelder alle i arrangørgruppa når du trykker Lagre.</p></div>
       <div class="tools"><button class="btn primary" data-act="saveSetup">Lagre oppsett</button></div></div>
       <div class="setup">
@@ -1052,9 +1065,9 @@
         ${S.admins ? `<ul class="admins">${S.admins.map((a) => { const me = S.session && a.email === (S.session.user.email || "").toLowerCase();
           return `<li><span>${esc(a.email)}${me ? ` <span class="tag">deg</span>` : accTag(a.email)}</span>${me ? "" : `<span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmAdmin" data-email="${esc(a.email)}">Fjern</button></span>`}</li>`; }).join("")}</ul>`
           : `<p class="muted small">Henter…</p>`}
-        ${accHint(S.admins)}
+        ${accHint(S.admins)}${newAccBox("admin")}
         <form data-form="addAdmin" class="addrow"><input id="adminEmail" type="email" placeholder="e-post til ny arrangør" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
-        <p class="muted small">«Legg til» gir e-posten rettigheter, men lager ingen konto og sender ingen e-post. Etterpå lager du et passord under «Passord for brukere» og gir det til personen.</p></section>
+        <p class="muted small">«Legg til» lager også kontoen med et tilfeldig passord, som du gir til personen. Har personen konto fra før, beholdes passordet. Det sendes ingen e-post.</p></section>
       <section class="panel" id="pwPanel"><h3>Passord for brukere</h3>
         <p class="muted small">Lag konto til en ny arrangør eller steward, eller hjelp en som har glemt passordet. «Sett passordet» lager kontoen hvis den ikke finnes, og du gir passordet til personen. «Send lenke» virker bare for en konto som finnes.</p>
         <form data-form="adminPw" class="stack">
@@ -1196,6 +1209,12 @@
       const e = $("#apEmail"); if (e) { e.value = b.dataset.email; $("#pwPanel").scrollIntoView({ behavior: "smooth", block: "center" }); const p = $("#apPw"); if (p) p.focus(); }
     },
     genPw: () => genPw(),
+    copyNewAcc: async () => {
+      const N = S.newAcc; if (!N) return;
+      const txt = "CSL Resultater: " + location.origin + location.pathname + "\nE-post: " + N.email + "\nPassord: " + N.pw;
+      try { await navigator.clipboard.writeText(txt); toast("Innloggingen er kopiert."); } catch (e) { toast("Kunne ikke kopiere. Merk passordet og kopier det selv.", "err"); }
+    },
+    hideNewAcc: () => { S.newAcc = null; render(); },
     rmSteward: async (b) => { const ok = await write(() => DATA.removeSteward(b.dataset.email), "Stewarden er fjernet."); if (ok) { S.stewards = null; render(); } },
     addRace: () => { const D = S.draft; let k = "R" + (D.races.length + 1); while (D.races.find((r) => r.key === k)) k += "x"; D.races.push({ key: k, label: "Race " + (D.races.length + 1), short: "R" + (D.races.length + 1) }); render(); },
     rmRace: (b) => { S.draft.races.splice(+b.dataset.i, 1); render(); },
@@ -1348,13 +1367,13 @@
     if (f.dataset.form === "addSteward") {
       const email = $("#stewardEmail").value.trim(); if (!email) return;
       const ok = await write(() => DATA.addSteward(email), null);
-      if (ok) { S.stewards = null; S.accounts = null; render(); afterAdd(email, "Stewarden"); }
+      if (ok) { S.stewards = null; S.accounts = null; render(); await afterAdd(email, "Stewarden", "steward"); }
       return;
     }
     if (f.dataset.form === "addAdmin") {
       const email = $("#adminEmail").value.trim(); if (!email) return;
       const ok = await write(() => DATA.addAdmin(email), null);
-      if (ok) { S.admins = null; S.accounts = null; render(); afterAdd(email, "Arrangøren"); }
+      if (ok) { S.admins = null; S.accounts = null; render(); await afterAdd(email, "Arrangøren", "admin"); }
       return;
     }
     if (f.dataset.form === "newLeague") {
