@@ -81,6 +81,7 @@ const CORE = (() => {
       start: col("Start Pos"), iv: col("Interval"), led: col("Laps Led"), best: col("Fastest Lap Time"),
       laps: col("Laps Comp"), inc: col("Inc"), out: col("Out"), cls: col("Car Class ID"), cust: col("Cust ID"),
       avg: col("Average Lap Time"), rtime: col("Race Time") >= 0 ? col("Race Time") : col("Total Time"),
+      club: col("Club") >= 0 ? col("Club") : col("Flair"),
     };
     if (c.name < 0) throw new Error("Fant ikke kolonnen «Name» i filen.");
     const g = (r, k) => (c[k] >= 0 && r[c[k]] != null ? String(r[c[k]]).trim() : "");
@@ -93,7 +94,7 @@ const CORE = (() => {
         pos, name: g(r, "name"), num: g(r, "num"), car: g(r, "car"), start: int(g(r, "start")),
         laps: int(g(r, "laps")) ?? 0, led: int(g(r, "led")) ?? 0, inc: int(g(r, "inc")) ?? 0,
         best: best === "0" ? "" : best, out: g(r, "out"), dq: isDQ(g(r, "out")),
-        cls: c.cls >= 0 ? int(g(r, "cls")) : null, cust: c.cust >= 0 ? int(g(r, "cust")) : null, _iv: g(r, "iv"),
+        cls: c.cls >= 0 ? int(g(r, "cls")) : null, cust: c.cust >= 0 ? int(g(r, "cust")) : null, club: g(r, "club"), _iv: g(r, "iv"),
         _avg: g(r, "avg"), _rt: g(r, "rtime"),
       });
     }
@@ -286,13 +287,13 @@ const CORE = (() => {
 
   /**
    * Standings som CSV for SDK Gaming (overlay): name,clubname,custid,points. UTF-8 uten BOM, komma, LF.
-   * Klubb er iRacing-flagget («Norway») fra siste JSON-import der føreren er med. Førere uten løp får 0.
+   * Klubb: league.clubs (lagret ved import, nøkkel clubKey) eller klubben i resultatfilen. Førere uten løp får 0.
    * Med rid: bare det løpet, i målrekkefølge med løpets poeng (uten førere som ikke kjørte).
    * Gir { text, noCust } der noCust er navn på førere uten iRacing-ID.
    */
   function sdkCsv(league, results, driverList, extraByRid, rid) {
     const drivers = new Map(driverList.map((d) => [norm(d.name), d]));
-    const club = new Map(), cust = new Map();
+    const club = new Map(), cust = new Map(), saved = league.clubs || {};
     for (const k of raceKeys(league)) {
       const res = results[k.id]; if (!res) continue;
       for (const r of res.rows || []) { const key = norm(r.name); if (r.club) club.set(key, r.club); if (r.cust) cust.set(key, r.cust); }
@@ -312,9 +313,18 @@ const CORE = (() => {
     const lines = ["name,clubname,custid,points"].concat(rows.map((r) => {
       const d = drivers.get(r.key), id = (d && d.cust) || cust.get(r.key) || "";
       if (!id) noCust.push(r.name);
-      return [q(r.name), q(club.get(r.key) || ""), q(id), q(r.pts)].join(",");
+      const c = (rid && club.get(r.key)) || saved[clubKey(id, r.name)] || club.get(r.key) || "";
+      return [q(r.name), q(c), q(id), q(r.pts)].join(",");
     }));
     return { text: lines.join("\n") + "\n", noCust };
+  }
+  /** Nøkkel for klubb i league.clubs: iRacing-ID hvis den finnes, ellers navnet. */
+  function clubKey(cust, name) { return cust ? "c" + cust : "n" + norm(name); }
+  /** Klubber fra resultatrader som { nøkkel: klubb }. */
+  function clubsFrom(rows) {
+    const out = {};
+    for (const r of rows || []) if (r.club) out[clubKey(r.cust, r.name)] = r.club;
+    return out;
   }
 
   /** mode: "all" eller "d2". results: {id: resultDoc} */
@@ -426,7 +436,7 @@ const CORE = (() => {
     return base.getTime() + (+cfg.deadlineH || 0) * 3600000;
   }
 
-  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, raceKeys,
+  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, clubKey, clubsFrom, raceKeys,
            cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, protestPens, protestDeadline };
 })();
 if (typeof module !== "undefined") module.exports = CORE;

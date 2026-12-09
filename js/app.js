@@ -821,12 +821,17 @@
       const d2 = rows.filter((r) => (r.cls === 1 || r.cls === 2 ? r.cls : (dm.get(CORE.norm(r.name)) || {}).div || 1) === 2).length;
       const dq = rows.filter((r) => r.dq).length;
       const trackNote = !((L.rounds || [])[I.round - 1] || {}).track && P.track ? `<li>Banen for runde ${I.round} settes til «${esc(P.track)}».</li>` : "";
+      const allRows = sess.flatMap((s) => s.rows || []), fileClubs = CORE.clubsFrom(allRows), nClub = Object.keys(fileClubs).length;
+      const newClubs = Object.keys(fileClubs).filter((k) => (L.clubs || {})[k] !== fileClubs[k]).length;
+      const clubNote = nClub ? `Klubb (flagg) for <b>${nClub}</b> førere lagres og brukes i SDK-filene${newClubs ? `, <b>${newClubs}</b> av dem er nye eller endret` : ""}. Med «Oppdater bare klubb» lagres klubbene uten å endre resultatene.`
+        : "Filen har ingen klubb. Bare JSON fra iRacing har klubb (flagget), så førerne beholder klubben de har fra før.";
       const sessPick = sess.length > 1 ? `<label class="fld"><span>Filen har ${sess.length} løp. Velg hvilket som skal lagres</span><select data-chg="impSess">${sess.map((s, i) => `<option value="${i}" ${i === I.sess ? "selected" : ""}>${esc(s.name)} · ${s.rows.length} førere${I.saved.includes(i) ? " (lagret)" : ""}</option>`).join("")}</select></label>` : "";
       prev = `<section class="panel"><div class="viewhead"><div><h3>${esc(I.file || "Innlimt tekst")}</h3><p class="muted">${esc(P.format)}${P.track ? " · " + esc(P.track) : ""}${sess.length > 1 ? " · " + esc(P.name) : ""}</p></div></div>${sessPick}
         <ul class="facts"><li><b>${rows.length}</b> førere, <b>${d2}</b> i ${esc((L.d2 && L.d2.name) || "Division 2")}${dq ? `, <b>${dq}</b> diskvalifisert (0 poeng)` : ""}.</li>
         <li>${P.hasClass ? "Divisjon hentes fra «Car Class ID» i filen (1 = Div 1, 2 = Div 2)." : "Filen har ingen «Car Class ID» med 1 eller 2. Divisjon hentes fra førerlisten, og nye førere legges i Div 1."}</li>
         ${newOnes.length ? `<li><b>${newOnes.length}</b> nye førere legges til i førerlisten.</li>` : ""}
         ${changed.length ? `<li><b>${changed.length}</b> førere får ny divisjon fra filen.</li>` : ""}${trackNote}
+        <li>${clubNote}</li>
         ${mism ? `<li class="warn">Filen ser ut til å være <b>${esc(mism)}</b> (${esc(P.kindSrc === "økt" ? "økt" : "poengsystem")} «${esc(P.kind)}»), men du har valgt ${esc(raceLabel(L, I.race))}. Sjekk at du har riktig fil og riktig løp.</li>` : ""}
         ${plan ? `<li>«Lagre alle» lagrer ${sess.map((s, i) => `${esc(s.name)} som R${I.round} ${esc(raceLabel(L, plan[i]))}`).join(" og ")}.${planOver.length ? ` <span class="warnt">${planOver.length === planIds.length ? (planIds.length === 2 ? "Begge" : "Alle") : planOver.map((x) => esc(raceLabel(L, x.split("-").slice(1).join("-")))).join(" og ")} har resultat fra før, som blir erstattet, og straffer som er satt nullstilles.</span>` : ""}</li>` : ""}
         ${exists ? `<li class="warn">Runde ${I.round} ${esc(raceLabel(L, I.race))} har allerede et resultat. Det blir erstattet, og straffer som er satt nullstilles.</li>` : ""}</ul>
@@ -836,6 +841,7 @@
         </tbody></table></div>
         <div class="row">${plan ? `<button class="btn primary" data-act="saveAllImport" ${I.busy ? "disabled" : ""}>${I.busy ? "Lagrer…" : "Lagre alle " + sess.length + " løp: " + sess.map((s, i) => esc(raceLabel(L, plan[i]))).join(" og ")}</button>` : ""}
         <button class="btn ${plan ? "" : "primary"}" data-act="saveImport" ${I.busy ? "disabled" : ""}>${I.busy ? "Lagrer…" : (plan ? "Lagre bare R" : "Lagre som R") + I.round + " " + esc(raceLabel(L, I.race))}</button>
+        ${nClub ? `<button class="btn" data-act="saveClubsOnly" ${I.busy ? "disabled" : ""} title="Lagrer klubb for førerne i filen. Resultater og straffer endres ikke.">Oppdater bare klubb</button>` : ""}
         <button class="btn ghost" data-act="clearImport">Velg en annen fil</button></div></section>`;
     }
     return `<div class="viewhead"><div><h2>Importer løp</h2><p class="muted">CSV fra iRaceControl eller iRacing, eller JSON fra iRacing.</p></div></div>
@@ -910,6 +916,21 @@
     }
   }
 
+  /** Lagrer klubb (iRacing-flagget) per fører i ligaoppsettet. Gir antall førere som fikk ny eller endret klubb. */
+  async function saveClubs(L, rows) {
+    const add = CORE.clubsFrom(rows), cur = L.clubs || {};
+    const changed = Object.keys(add).filter((k) => cur[k] !== add[k]);
+    if (changed.length) { const clubs = { ...cur, ...add }; await S.db.doc("leagues/" + L.id).update({ clubs }); L.clubs = clubs; }
+    return changed.length;
+  }
+  async function saveClubsOnly() {
+    const L = league(), I = S.imp; if (!L || !I.parsed) return;
+    const rows = impSessions(I).flatMap((s) => s.rows || []);
+    let n = 0;
+    const ok = await write(async () => { n = await saveClubs(L, rows); }, null);
+    if (ok) toast(n ? `Klubb er oppdatert for ${n} fører${n > 1 ? "e" : ""}. Resultatene er ikke endret.` : "Alle førerne i filen har riktig klubb fra før.");
+  }
+
   function doneImport(id) { const I = S.imp; S.sel = id; S.tab = "results"; I.parsed = null; I.file = ""; I.race = null; I.sess = 0; I.saved = []; }
 
   async function saveImport() {
@@ -917,7 +938,7 @@
     I.busy = true; render();
     const p = impCur(I), sess = impSessions(I);
     let id = "";
-    const ok = await write(async () => { id = await storeResult(L, I, p, I.race, driverMap()); await setTrack(L, I, p); }, "Resultatet er lagret.");
+    const ok = await write(async () => { id = await storeResult(L, I, p, I.race, driverMap()); await setTrack(L, I, p); await saveClubs(L, p.rows); }, "Resultatet er lagret.");
     I.busy = false;
     if (ok) {
       I.saved.push(I.sess);
@@ -943,6 +964,7 @@
       const dm = driverMap();
       for (let i = 0; i < sess.length; i++) { const id = await storeResult(L, I, sess[i], plan[i], dm); first = first || id; }
       await setTrack(L, I, sess[0]);
+      await saveClubs(L, sess.flatMap((s) => s.rows || []));
     }, sess.length + " løp er lagret for runde " + I.round + ".");
     I.busy = false;
     if (ok) doneImport(first);
@@ -957,20 +979,22 @@
     const list = S.drivers.filter((d) => !q || CORE.norm(d.name).includes(q)).sort((a, b) => (a.div || 1) - (b.div || 1) || a.name.localeCompare(b.name, "nb"));
     const d2n = (L.d2 && L.d2.name) || "Division 2";
     const n2 = S.drivers.filter((d) => d.div === 2).length;
+    const clubOf = (d) => (L.clubs || {})[CORE.clubKey(d.cust, d.name)] || "";
     const rows = list.map((d) => {
       const conf = S.confirm === "delDrv:" + d.id;
       return S.canWrite ? `<tr><td><input class="in num" value="${esc(d.num || "")}" data-chg="drv" data-f="num" data-id="${d.id}" aria-label="Bilnummer" /></td>
         <td><input class="in" value="${esc(d.name)}" data-chg="drv" data-f="name" data-id="${d.id}" aria-label="Navn" /></td>
+        <td><input class="in club" value="${esc(clubOf(d))}" data-chg="club" data-key="${esc(CORE.clubKey(d.cust, d.name))}" placeholder="–" aria-label="Klubb" /></td>
         <td><select data-chg="drv" data-f="div" data-id="${d.id}" aria-label="Divisjon"><option value="1" ${d.div !== 2 ? "selected" : ""}>Div 1</option><option value="2" ${d.div === 2 ? "selected" : ""}>Div 2</option></select></td>
         <td class="num">${counts[CORE.norm(d.name)] || 0}</td>
         <td class="act">${conf ? `<button class="btn sm danger" data-act="delDrv" data-id="${d.id}">Slett</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button>` : `<button class="btn sm ghost" data-act="askDelDrv" data-id="${d.id}" aria-label="Slett ${esc(d.name)}">Slett</button>`}</td></tr>`
-        : `<tr><td class="num">${esc(d.num || "")}</td><td class="name">${esc(d.name)}</td><td><span class="div d${d.div || 1}">${d.div || 1}</span></td><td class="num">${counts[CORE.norm(d.name)] || 0}</td><td></td></tr>`;
+        : `<tr><td class="num">${esc(d.num || "")}</td><td class="name">${esc(d.name)}</td><td>${esc(clubOf(d))}</td><td><span class="div d${d.div || 1}">${d.div || 1}</span></td><td class="num">${counts[CORE.norm(d.name)] || 0}</td><td></td></tr>`;
     }).join("");
     return `<div class="viewhead"><div><h2>Førere</h2><p class="muted">${S.drivers.length} førere · ${n2} i ${esc(d2n)}. Nye førere legges til automatisk ved import.</p></div>
       <div class="tools"><input type="search" id="q" placeholder="Søk etter fører" value="${esc(S.q)}" data-inp="q" aria-label="Søk" /></div></div>
       ${S.canWrite ? `<form class="addrow" data-form="addDrv"><input id="adNum" placeholder="#" class="num" aria-label="Bilnummer" /><input id="adName" placeholder="Navn, slik det står i iRacing" required aria-label="Navn" />
         <select id="adDiv" aria-label="Divisjon"><option value="1">Div 1</option><option value="2">Div 2</option></select><button class="btn" type="submit">Legg til fører</button></form>` : ""}
-      ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th>Divisjon</th><th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th title="iRacing-flagget, brukes i SDK-filene">Klubb</th><th>Divisjon</th><th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty"><h3>Ingen førere ennå</h3><p class="muted">Importer et løp, så legges førerne inn her automatisk.</p></div>`}`;
   }
 
@@ -1154,6 +1178,7 @@
     clearImport: () => { S.imp.parsed = null; S.imp.file = ""; S.imp.err = ""; S.imp.sess = 0; S.imp.saved = []; render(); },
     saveImport: () => saveImport(),
     saveAllImport: () => saveAllImport(),
+    saveClubsOnly: () => saveClubsOnly(),
     export: (b) => doExport(b.dataset.kind, b.dataset.fmt),
     cancelConfirm: () => { S.confirm = null; render(); },
     askDelRes: () => { S.confirm = "delRes:" + S.sel; render(); },
@@ -1438,6 +1463,12 @@
       await write(() => S.db.doc("leagues/" + L.id + "/results/" + S.sel).update({ raceTime: sec, raceTimeSrc: sec ? "manuell" : "" }), sec ? "Løpstiden er lagret." : "Løpstiden er fjernet.");
     }
     if (c === "half") await write(() => S.db.doc("leagues/" + L.id + "/results/" + S.sel).update({ half: t.checked }));
+    if (c === "club") {
+      const clubs = { ...(L.clubs || {}) }, v = t.value.trim();
+      if (v) clubs[t.dataset.key] = v; else delete clubs[t.dataset.key];
+      await write(() => S.db.doc("leagues/" + L.id).update({ clubs }));
+      return;
+    }
     if (c === "drv") {
       const f = t.dataset.f; let v = t.value.trim();
       if (f === "div") v = +v;
