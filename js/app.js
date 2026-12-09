@@ -321,7 +321,7 @@
     const b = (fmt, t) => `<button class="btn sm" data-act="export" data-kind="${kind}" data-fmt="${fmt}" ${S.busy ? "disabled" : ""}>${t}</button>`;
     let extra = "";
     if (kind === "st") extra = `<button class="btn sm primary" data-act="export" data-kind="season" data-fmt="pdf" ${S.busy ? "disabled" : ""}>Hele sesongen (PDF)</button>`;
-    return `<div class="exp">${b("pdf", "PDF")}${b("png", "PNG")}${b("xlsx", "Excel")}${kind === "st" ? b("csv", "CSV") : ""}${extra}</div>`;
+    return `<div class="exp">${b("pdf", "PDF")}${b("png", "PNG")}${b("xlsx", "Excel")}${kind === "st" ? b("csv", "CSV") + `<button class="btn sm" data-act="export" data-kind="st" data-fmt="sdk" title="Standings for overlay i SDK Gaming: name, clubname, custid, points" ${S.busy ? "disabled" : ""}>SDK</button>` : ""}${extra}</div>`;
   }
 
   /* ---------------- resultater ---------------- */
@@ -1100,6 +1100,13 @@
       const d2on = L.d2 && L.d2.enabled;
       const slug = (s) => String(s).normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "_");
       let models = [], name = slug(L.name);
+      if (fmt === "sdk") {
+        const out = CORE.sdkCsv(L, S.results, S.drivers, pensByRid());
+        await S.dl.save({ filename: name + "_SDK.csv", data: new Blob([out.text], { type: "text/csv;charset=utf-8" }) });
+        const n = out.noCust.length;
+        toast(n ? `Filen er lastet ned. ${n} fører${n > 1 ? "e" : ""} mangler iRacing-ID og blir ikke koblet i SDK: ${out.noCust.slice(0, 3).join(", ")}${n > 3 ? " …" : ""}` : "Filen for SDK er lastet ned.", n ? "err" : undefined);
+        return;
+      }
       const toModel = (m) => ({ title: m.title, sheet: m.sheet, columns: m.columns, groups: m.groups, rows: m.rows2 || m.rows, styles: m.styles, note: m.note });
       if (kind === "st") { models = [toModel(standingsModel(L, d2on ? S.stMode : "all"))]; name += "_Standings" + (S.stMode === "d2" && d2on ? "_Div2" : ""); if (fmt === "xlsx" && d2on) models = [toModel(standingsModel(L, "all")), toModel(standingsModel(L, "d2"))]; }
       else if (kind === "race") {

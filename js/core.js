@@ -171,7 +171,7 @@ const CORE = (() => {
         pos, name: r.display_name || dr.display_name || "", num: liv.car_number || "", car: dr.car_name || r.car_name || "",
         start: startsUseful && r.starting_position >= 0 ? r.starting_position + 1 : null, laps, led: r.laps_lead || 0,
         inc: r.incidents || 0, best: r.best_lap_time > 0 ? fmtLap(r.best_lap_time / 10000) : "", out: r.reason_out || "",
-        dq: isDQ(r.reason_out), cls: cls === 1 || cls === 2 ? cls : (cls > 0 ? cls : null), cust: dr.cust_id || null, gap,
+        dq: isDQ(r.reason_out), cls: cls === 1 || cls === 2 ? cls : (cls > 0 ? cls : null), cust: dr.cust_id || null, club: r.flair_name || dr.flair_name || "", gap,
         _iv: r.interval > 0 ? r.interval / 10000 : 0, _avg: r.average_lap > 0 ? r.average_lap / 10000 : 0,
       };
     }).sort((a, b) => a.pos - b.pos);
@@ -284,6 +284,32 @@ const CORE = (() => {
     return out;
   }
 
+  /**
+   * Standings som CSV for SDK Gaming (overlay): name,clubname,custid,points. UTF-8 uten BOM, komma, LF.
+   * Klubb er iRacing-flagget («Norway») fra siste JSON-import der føreren er med. Førere uten løp får 0.
+   * Gir { text, noCust } der noCust er navn på førere uten iRacing-ID.
+   */
+  function sdkCsv(league, results, driverList, extraByRid) {
+    const st = computeStandings(league, results, driverList, "all", extraByRid);
+    const drivers = new Map(driverList.map((d) => [norm(d.name), d]));
+    const club = new Map(), cust = new Map();
+    for (const k of raceKeys(league)) {
+      const res = results[k.id]; if (!res) continue;
+      for (const r of res.rows || []) { const key = norm(r.name); if (r.club) club.set(key, r.club); if (r.cust) cust.set(key, r.cust); }
+    }
+    const rows = st.rows.map((r) => ({ key: r.key, name: r.name, pts: r.total }));
+    const seen = new Set(rows.map((r) => r.key));
+    for (const d of driverList) { const key = norm(d.name); if (!seen.has(key)) { seen.add(key); rows.push({ key, name: d.name, pts: 0 }); } }
+    const q = (v) => { const t = v == null ? "" : String(v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const noCust = [];
+    const lines = ["name,clubname,custid,points"].concat(rows.map((r) => {
+      const d = drivers.get(r.key), id = (d && d.cust) || cust.get(r.key) || "";
+      if (!id) noCust.push(r.name);
+      return [q(r.name), q(club.get(r.key) || ""), q(id), q(r.pts)].join(",");
+    }));
+    return { text: lines.join("\n") + "\n", noCust };
+  }
+
   /** mode: "all" eller "d2". results: {id: resultDoc} */
   function computeStandings(league, results, driverList, mode, extraByRid) {
     const drivers = new Map(driverList.map((d) => [norm(d.name), d]));
@@ -393,7 +419,7 @@ const CORE = (() => {
     return base.getTime() + (+cfg.deadlineH || 0) * 3600000;
   }
 
-  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, raceKeys,
+  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, raceKeys,
            cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, protestPens, protestDeadline };
 })();
 if (typeof module !== "undefined") module.exports = CORE;
