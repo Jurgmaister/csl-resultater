@@ -4,7 +4,9 @@ Resultatprogram for Club Scandinavia League (CSL), en individuell iRacing-liga. 
 ligaen, importerer resultatfiler og eksporterer resultater og standings i CSL-designet. Alle kan se
 standings og resultater uten å logge inn.
 
-- Nettside: https://jurgmaister.github.io/csl-resultater/ (GitHub Pages fra `main`, rotmappe)
+- Nettside: https://resultater.nsrc.no/ (GitHub Pages fra `main`, rotmappe; filen `CNAME` gir adressen.
+  DNS: CNAME `resultater` → `jurgmaister.github.io` hos Domeneshop, styrt av NSRC. Den gamle adressen
+  jurgmaister.github.io/csl-resultater sender videre.) Supabase Auth har ny Site URL og redirect `https://resultater.nsrc.no/**`.
 - Data og innlogging: Supabase-prosjektet «CSL Resultater» (adresse og publishable key i `js/config.js`)
 - Språk: grensesnittet er på norsk (bokmål). Eksporterte tabeller (PDF/PNG/Excel) har engelske
   overskrifter, slik CSL poster dem på Discord i dag.
