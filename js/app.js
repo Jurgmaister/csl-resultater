@@ -317,6 +317,7 @@
   }
 
   function exportBar(kind) {
+    if (!S.canWrite) return "";
     if (!S.dl) return `<span class="muted small">Nedlasting er ikke tilgjengelig i denne visningen.</span>`;
     const b = (fmt, t) => `<button class="btn sm" data-act="export" data-kind="${kind}" data-fmt="${fmt}" ${S.busy ? "disabled" : ""}>${t}</button>`;
     let extra = "";
@@ -1118,7 +1119,7 @@
 
   /* ---------------- eksport ---------------- */
   async function doExport(kind, fmt) {
-    const L = league(); if (!L || !S.dl) return;
+    const L = league(); if (!L || !S.dl || !S.canWrite) return;
     S.busy = fmt; render();
     try {
       const d2on = L.d2 && L.d2.enabled;
