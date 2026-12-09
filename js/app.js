@@ -276,7 +276,7 @@
         <button class="${mode === "all" ? "on" : ""}" data-act="stMode" data-v="all">Totalt</button>
         <button class="${mode === "d2" ? "on" : ""}" data-act="stMode" data-v="d2">${esc(d2n)}</button></div>` : "";
     const head = `<div class="viewhead"><div><h2>${esc(m.title)}</h2>
-      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}</p></div>
+      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}${CORE.carBonusOf(L) ? ` · ${fmtPts(CORE.carBonusOf(L).pts)} bonuspoeng per løp for fast bil` : ""}</p></div>
       <div class="tools">${seg}${exportBar("st")}</div></div>`;
     if (!m.st.rows.length) return head + `<div class="empty"><h3>Ingen resultater ennå</h3><p class="muted">Standings fylles ut så snart første løp er importert.</p>
       ${S.canWrite ? `<button class="btn primary" data-act="tab" data-v="import">Importer første løp</button>` : ""}</div>`;
@@ -327,7 +327,7 @@
 
   /* ---------------- resultater ---------------- */
   function raceModel(L, res, mode) {
-    const rows = CORE.computeRace(res, L, driverMap(), pensByRid()[res.id]);
+    const rows = CORE.computeRace(res, L, driverMap(), pensByRid()[res.id], CORE.fixedCars(L, S.results));
     const d2on = L.d2 && L.d2.enabled;
     const d2n = (L.d2 && L.d2.name) || "Division 2";
     const list = mode === "d2" ? rows.filter((r) => r.d2pos != null || (r.dq && r.div === 2)) : rows;
@@ -417,7 +417,7 @@
         ${mode === "all" && d2on ? `<td class="num"><span class="div d${r.div}" title="Divisjon fra ${r.divSrc}">${r.div}</span></td>` : ""}
         <td class="car">${esc(r.car)}</td><td class="num">${r.start ?? ""}</td><td class="num mono ${(mode === "d2" ? r.d2pos : r.cpos) === 1 && res.raceTime ? "rtime" : ""}">${esc(gap(r))}${r.tpen && !r.dq ? ` <span class="muted small">(inkl. ${fmtPts(r.tpen)} s)</span>` : ""}</td>
         <td class="num">${r.led}</td><td class="num mono">${esc(r.best)}</td><td class="num">${r.laps}</td><td class="num">${r.inc}</td>
-        <td class="num tot">${fmtPts(pts)}</td><td class="pen">${[...new Set((r.pp || []).map((x) => x.case))].map((no) => r.pp.filter((x) => x.case === no).map((x) => `<span class="penpill">${esc(penShort(x))}</span>`).join(" ") + " " + caseLink(no, "Sak #" + no)).join(" ")}${penCell(r)}</td></tr>`;
+        <td class="num tot">${fmtPts(pts)}${r.cb ? ` <span class="muted small" title="Inkludert bonus for fast bil">(inkl. ${fmtPts(r.cb)} bil)</span>` : ""}</td><td class="pen">${[...new Set((r.pp || []).map((x) => x.case))].map((no) => r.pp.filter((x) => x.case === no).map((x) => `<span class="penpill">${esc(penShort(x))}</span>`).join(" ") + " " + caseLink(no, "Sak #" + no)).join(" ")}${penCell(r)}</td></tr>`;
     }).join("");
     const nDq = m.rows.filter((r) => r.dq).length, n2 = m.rows.filter((r) => r.div === 2).length;
     const dl = pOn ? CORE.protestDeadline(L, res.round) : null;
@@ -724,7 +724,8 @@
       formPens(D).forEach((x) => (next[res.id] = next[res.id] || []).push({ key: CORE.norm(name), t: x.t, v: x.v, case: p.no }));
     }
     const dm = driverMap();
-    const a = CORE.computeRace(res, L, dm, base[res.id]), b = CORE.computeRace(res, L, dm, next[res.id]);
+    const cars = CORE.fixedCars(L, S.results);
+    const a = CORE.computeRace(res, L, dm, base[res.id], cars), b = CORE.computeRace(res, L, dm, next[res.id], cars);
     const sa = CORE.computeStandings(L, S.results, S.drivers, "all", base), sb2 = CORE.computeStandings(L, S.results, S.drivers, "all", next);
     const changed = b.filter((r) => { const o = a.find((x) => x.key === r.key); return o && (o.cpos !== r.cpos || o.pts !== r.pts || o.dq !== r.dq); });
     if (!changed.length) return `<p class="muted small">Ingen endring i resultatet.</p>`;
@@ -1027,7 +1028,7 @@
       <div class="row"><button class="btn sm" data-act="copyNewAcc">Kopier innlogging</button><button class="btn sm ghost" data-act="hideNewAcc">Ferdig</button></div></div>`;
   }
   function viewSetup(L) {
-    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
+    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, ...(L.carBonus || {}) }, logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     if (!S.admins && !S.adminsLoading) { S.adminsLoading = true; DATA.listAdmins().then((a) => { S.admins = a; S.adminsLoading = false; softRender(); }).catch(() => { S.adminsLoading = false; }); }
@@ -1080,7 +1081,10 @@
         <p class="muted small">Klokkeslettet er løpsslutt: når siste løp i runden er ferdig. Protestfristen regnes derfra.</p></section>
       <section class="panel"><h3>Poeng</h3>
         <label class="fld"><span>Poengskala fra 1. plass og nedover, skilt med komma</span><textarea rows="4" data-dr="scaleText">${esc(D.scale.join(", "))}</textarea></label>
-        <label class="fld inline"><span>Tellende løp (0 = alle teller)</span><input type="number" min="0" value="${+D.bestOf || 0}" data-dr="bestOf" class="num" /></label></section>
+        <label class="fld inline"><span>Tellende løp (0 = alle teller)</span><input type="number" min="0" value="${+D.bestOf || 0}" data-dr="bestOf" class="num" /></label>
+        <label class="chk"><input type="checkbox" ${D.carBonus.enabled ? "checked" : ""} data-dr="carBonus.enabled" /> Bonuspoeng for fast bil</label>
+        ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonuspoeng per løp</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label>` : ""}
+        <p class="muted small">Føreren får bonusen i hvert løp der bilen er den samme som i runde 1, løp 1. Bilen i førerens første løp gjelder hvis føreren ikke kjørte det. Ingen bonus ved DSQ, DNF- eller DNS-straff. Bonusen er med i poengene for løpet, i standings og i eksportene.</p></section>
       <section class="panel"><h3>Divisjoner</h3>
         <label class="chk"><input type="checkbox" ${D.d2.enabled ? "checked" : ""} data-dr="d2.enabled" /> Egen tabell for Division 2</label>
         <label class="fld"><span>Navn på divisjonen</span><input value="${esc(D.d2.name || "Division 2")}" data-dr="d2.name" /></label>
@@ -1258,7 +1262,7 @@
       if (!D.name.trim()) return toast("Serien må ha et navn.", "err");
       if (!D.scale.length) return toast("Poengskalaen er tom. Skriv inn poeng skilt med komma.", "err");
       const lost = Object.values(S.results).filter((r) => r.round > D.rounds.length || !D.races.find((x) => x.key === r.race)).length;
-      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, logo: D.logo || "" };
+      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0) }, logo: D.logo || "" };
       if (D.protests) { if (!D.protests.kinds.length) D.protests.kinds = ["Annet"]; patch.protests = D.protests; }
       const ok = await write(() => S.db.doc("leagues/" + L.id).update(patch), "Oppsettet er lagret.");
       if (ok) { S.draft = null; if (lost) toast(`Lagret. ${lost} resultat(er) hører til runder eller løp som er fjernet og vises ikke lenger.`); render(); }
@@ -1413,7 +1417,7 @@
     if (f.dataset.form === "newLeague") {
       const name = $("#nlName").value.trim(); if (!name) return;
       const L = league(); const copy = $("#nlCopy") && $("#nlCopy").checked && L;
-      const base = copy ? { races: L.races, rounds: (L.rounds || []).map(() => ({ track: "", date: "" })), scale: L.scale, d2: L.d2, bestOf: L.bestOf || 0, logo: L.logo || "" } : CORE.cslTemplate();
+      const base = copy ? { races: L.races, rounds: (L.rounds || []).map(() => ({ track: "", date: "" })), scale: L.scale, d2: L.d2, bestOf: L.bestOf || 0, carBonus: L.carBonus || null, logo: L.logo || "" } : CORE.cslTemplate();
       const ref = S.db.collection("leagues").doc();
       const ok = await write(() => ref.set({ ...base, name }), "Ligaen er opprettet.");
       if (ok) { S.leagues = await DATA.loadLeagues(); S.newLeague = false; S.tab = "setup"; selectLeague(ref.id); }

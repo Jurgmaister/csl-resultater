@@ -241,7 +241,25 @@ const CORE = (() => {
 
   /** Beregner plass og poeng for ett løp. drivers: Map(normKey -> driver).
       extra: straffer fra protestsaker [{key, t: "pts"|"time"|"DSQ", v, case}] */
-  function computeRace(result, league, drivers, extra) {
+  /** Bilnavn for sammenligning: små bokstaver, bare bokstaver og tall. */
+  function carNorm(c) { return String(c || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  /** Bonus for fast bil: { enabled, pts } fra league.carBonus, eller null når den er av. */
+  function carBonusOf(league) {
+    const b = league && league.carBonus;
+    return b && b.enabled && +b.pts > 0 ? { pts: +b.pts } : null;
+  }
+  /** Fast bil per fører (nøkkel = norm(navn)): bilen i det første løpet føreren kjørte, i rekkefølgen runde/løp. */
+  function fixedCars(league, results) {
+    const cars = new Map();
+    for (const k of raceKeys(league)) {
+      const res = results && results[k.id]; if (!res) continue;
+      for (const r of res.rows || []) { const key = norm(r.name), c = carNorm(r.car); if (c && !cars.has(key)) cars.set(key, c); }
+    }
+    return cars;
+  }
+
+  /** cars: fixedCars(...) for bonus for fast bil (league.carBonus). Uten cars gis ingen bonus. */
+  function computeRace(result, league, drivers, extra, cars) {
     const scale = league.scale || defaultScale();
     const half = result.half ? 0.5 : 1;
     const pen = result.pen || {};
@@ -274,6 +292,13 @@ const CORE = (() => {
         r.d2pts = r.zero ? 0 : round2(scaleVal(scale, own ? k : c) * half - r.ded);
       } else { r.d2pos = null; r.d2pts = null; }
     }
+    const cb = carBonusOf(league);
+    if (cb && cars) for (const r of rows) {
+      if (r.dq || r.zero || !carNorm(r.car) || cars.get(r.key) !== carNorm(r.car)) continue;
+      r.cb = cb.pts;
+      r.pts = round2(r.pts + cb.pts);
+      if (r.d2pts != null) r.d2pts = round2(r.d2pts + cb.pts);
+    }
     return rows;
   }
 
@@ -302,7 +327,7 @@ const CORE = (() => {
     if (rid) {
       const res = results[rid]; if (!res) throw new Error("Fant ikke løpet.");
       for (const r of res.rows || []) { const key = norm(r.name); if (r.club) club.set(key, r.club); if (r.cust) cust.set(key, r.cust); }
-      rows = computeRace(res, league, drivers, extraByRid && extraByRid[rid]).map((r) => { const d = drivers.get(r.key); return { key: r.key, name: d ? d.name : r.name, pts: r.pts || 0 }; });
+      rows = computeRace(res, league, drivers, extraByRid && extraByRid[rid], fixedCars(league, results)).map((r) => { const d = drivers.get(r.key); return { key: r.key, name: d ? d.name : r.name, pts: r.pts || 0 }; });
     } else {
       rows = computeStandings(league, results, driverList, "all", extraByRid).rows.map((r) => ({ key: r.key, name: r.name, pts: r.total }));
       const seen = new Set(rows.map((r) => r.key));
@@ -332,10 +357,11 @@ const CORE = (() => {
     const drivers = new Map(driverList.map((d) => [norm(d.name), d]));
     const keys = raceKeys(league);
     const table = new Map();
+    const cars = fixedCars(league, results);
     for (const k of keys) {
       const res = results[k.id];
       if (!res) continue;
-      for (const r of computeRace(res, league, drivers, extraByRid && extraByRid[k.id])) {
+      for (const r of computeRace(res, league, drivers, extraByRid && extraByRid[k.id], cars)) {
         const pts = mode === "d2" ? r.d2pts : r.pts;
         const rank = mode === "d2" ? r.d2pos : r.cpos;
         if (mode === "d2" && r.d2pos == null && !(r.dq && r.div === 2)) continue;
@@ -343,7 +369,7 @@ const CORE = (() => {
           const drv = drivers.get(r.key);
           table.set(r.key, { key: r.key, name: drv ? drv.name : r.name, num: drv && drv.num ? drv.num : r.num, div: drv ? drv.div : r.div, cells: {} });
         }
-        table.get(r.key).cells[k.id] = { pts: r.dq ? 0 : pts ?? 0, rank, dq: r.dq, zero: r.zero, pp: r.pp };
+        table.get(r.key).cells[k.id] = { pts: r.dq ? 0 : pts ?? 0, rank, dq: r.dq, zero: r.zero, pp: r.pp, cb: r.cb || 0 };
       }
     }
     const best = +league.bestOf || 0;
@@ -436,7 +462,7 @@ const CORE = (() => {
     return base.getTime() + (+cfg.deadlineH || 0) * 3600000;
   }
 
-  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, clubKey, clubsFrom, raceKeys,
+  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, fixedCars, carBonusOf, clubKey, clubsFrom, raceKeys,
            cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, protestPens, protestDeadline };
 })();
 if (typeof module !== "undefined") module.exports = CORE;
