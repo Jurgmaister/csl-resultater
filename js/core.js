@@ -287,19 +287,26 @@ const CORE = (() => {
   /**
    * Standings som CSV for SDK Gaming (overlay): name,clubname,custid,points. UTF-8 uten BOM, komma, LF.
    * Klubb er iRacing-flagget («Norway») fra siste JSON-import der føreren er med. Førere uten løp får 0.
+   * Med rid: bare det løpet, i målrekkefølge med løpets poeng (uten førere som ikke kjørte).
    * Gir { text, noCust } der noCust er navn på førere uten iRacing-ID.
    */
-  function sdkCsv(league, results, driverList, extraByRid) {
-    const st = computeStandings(league, results, driverList, "all", extraByRid);
+  function sdkCsv(league, results, driverList, extraByRid, rid) {
     const drivers = new Map(driverList.map((d) => [norm(d.name), d]));
     const club = new Map(), cust = new Map();
     for (const k of raceKeys(league)) {
       const res = results[k.id]; if (!res) continue;
       for (const r of res.rows || []) { const key = norm(r.name); if (r.club) club.set(key, r.club); if (r.cust) cust.set(key, r.cust); }
     }
-    const rows = st.rows.map((r) => ({ key: r.key, name: r.name, pts: r.total }));
-    const seen = new Set(rows.map((r) => r.key));
-    for (const d of driverList) { const key = norm(d.name); if (!seen.has(key)) { seen.add(key); rows.push({ key, name: d.name, pts: 0 }); } }
+    let rows;
+    if (rid) {
+      const res = results[rid]; if (!res) throw new Error("Fant ikke løpet.");
+      for (const r of res.rows || []) { const key = norm(r.name); if (r.club) club.set(key, r.club); if (r.cust) cust.set(key, r.cust); }
+      rows = computeRace(res, league, drivers, extraByRid && extraByRid[rid]).map((r) => { const d = drivers.get(r.key); return { key: r.key, name: d ? d.name : r.name, pts: r.pts || 0 }; });
+    } else {
+      rows = computeStandings(league, results, driverList, "all", extraByRid).rows.map((r) => ({ key: r.key, name: r.name, pts: r.total }));
+      const seen = new Set(rows.map((r) => r.key));
+      for (const d of driverList) { const key = norm(d.name); if (!seen.has(key)) { seen.add(key); rows.push({ key, name: d.name, pts: 0 }); } }
+    }
     const q = (v) => { const t = v == null ? "" : String(v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const noCust = [];
     const lines = ["name,clubname,custid,points"].concat(rows.map((r) => {

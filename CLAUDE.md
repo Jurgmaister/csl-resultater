@@ -21,7 +21,7 @@ siste først når noen eksporterer.
 |---|---|
 | `index.html` | Oppsett, all CSS (fargetokens for lyst/mørkt tema) og script-tagger |
 | `js/core.js` | Ren logikk uten DOM: lesing av CSV/JSON, poeng, Division 2, standings. Kan testes i Node (`module.exports`) |
-| `js/export.js` | PDF, PNG (canvas), Excel og CSV i CSL-design. SDK-fil for overlay lages av `CORE.sdkCsv` (name,clubname,custid,points; klubb = iRacing-flagget fra JSON) |
+| `js/export.js` | PDF, PNG (canvas), Excel og CSV i CSL-design. SDK-fil for overlay (standings og per løp) lages av `CORE.sdkCsv` (name,clubname,custid,points; klubb = iRacing-flagget fra JSON) |
 | `js/data.js` | Supabase-lag med doc()/collection()-grensesnitt mot stier som `leagues/{id}/results/{rid}` |
 | `js/app.js` | Grensesnittet: faner Standings, Resultater, Importer, Førere, Oppsett; innlogging |
 | `js/config.js` | Supabase-adresse og publishable key (offentlige, trygge i koden) |
