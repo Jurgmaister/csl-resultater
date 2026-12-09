@@ -62,6 +62,9 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
   eller DSQ. DSQ flytter de bak opp en plass.
 - Vinneren viser total løpstid: kolonnen «Race Time» hvis filen har den, ellers snittid × runder, eller
   tid lagt inn manuelt.
+- Bonus for fast bil (`leagues.config.carBonus` = `{enabled, pts}`, valgfritt): `pts` ekstra i hvert løp der bilen er lik
+  bilen i førerens første løp (`CORE.fixedCars`). Ikke ved DSQ eller DNF/DNS-straff. Ligger i `r.pts`/`r.d2pts` fra
+  `computeRace`, som da må få `fixedCars(...)` som 5. argument.
 - Lik poengsum avgjøres av beste enkeltresultater (største poeng først).
 - Straffer fra protestsaker lagres ikke i resultatet, men beregnes fra avgjorte saker (`decision.apply`,
   status `decided`/`closed`) med `CORE.protestPens` og sendes inn i `computeRace`/`computeStandings`.
