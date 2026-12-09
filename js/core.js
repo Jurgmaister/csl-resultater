@@ -248,12 +248,13 @@ const CORE = (() => {
     const b = league && league.carBonus;
     return b && b.enabled && +b.pts > 0 ? { pts: +b.pts } : null;
   }
-  /** Fast bil per fører (nøkkel = norm(navn)): bilen i det første løpet føreren kjørte, i rekkefølgen runde/løp. */
+  /** Fast bil per fører (nøkkel = norm(navn)): { car, round } fra det første løpet føreren kjørte, i rekkefølgen runde/løp.
+      Bonus gis først fra runden etter (alle løp i den første runden er uten bonus). */
   function fixedCars(league, results) {
     const cars = new Map();
     for (const k of raceKeys(league)) {
       const res = results && results[k.id]; if (!res) continue;
-      for (const r of res.rows || []) { const key = norm(r.name), c = carNorm(r.car); if (c && !cars.has(key)) cars.set(key, c); }
+      for (const r of res.rows || []) { const key = norm(r.name), c = carNorm(r.car); if (c && !cars.has(key)) cars.set(key, { car: c, round: k.round }); }
     }
     return cars;
   }
@@ -293,11 +294,13 @@ const CORE = (() => {
       } else { r.d2pos = null; r.d2pts = null; }
     }
     const cb = carBonusOf(league);
-    if (cb && cars) for (const r of rows) {
-      if (r.dq || r.zero || !carNorm(r.car) || cars.get(r.key) !== carNorm(r.car)) continue;
-      r.cb = cb.pts;
-      r.pts = round2(r.pts + cb.pts);
-      if (r.d2pts != null) r.d2pts = round2(r.d2pts + cb.pts);
+    const round = +((/^r(\d+)-/.exec(result.id || result.rid || "") || [])[1]) || 0;
+    if (cb && cars && round) for (const r of rows) {
+      const f = cars.get(r.key);
+      if (r.dq || r.zero || !f || round <= f.round || f.car !== carNorm(r.car)) continue;
+      r.cb = round2(cb.pts * half);
+      r.pts = round2(r.pts + r.cb);
+      if (r.d2pts != null) r.d2pts = round2(r.d2pts + r.cb);
     }
     return rows;
   }

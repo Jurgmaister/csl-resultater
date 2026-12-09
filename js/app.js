@@ -1084,7 +1084,7 @@
         <label class="fld inline"><span>Tellende løp (0 = alle teller)</span><input type="number" min="0" value="${+D.bestOf || 0}" data-dr="bestOf" class="num" /></label>
         <label class="chk"><input type="checkbox" ${D.carBonus.enabled ? "checked" : ""} data-dr="carBonus.enabled" /> Bonuspoeng for fast bil</label>
         ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonuspoeng per løp</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label>` : ""}
-        <p class="muted small">Føreren får bonusen i hvert løp der bilen er den samme som i runde 1, løp 1. Bilen i førerens første løp gjelder hvis føreren ikke kjørte det. Ingen bonus ved DSQ, DNF- eller DNS-straff. Bonusen er med i poengene for løpet, i standings og i eksportene.</p></section>
+        <p class="muted small">Bilen i runde 1, løp 1 er førerens faste bil. Fra runde 2 får føreren bonusen i hvert løp med den samme bilen. Ingen av løpene i runde 1 gir bonus. Kjørte føreren ikke runde 1, gjelder bilen i førerens første løp, og bonusen gis fra runden etter. Ingen bonus ved DSQ, DNF- eller DNS-straff. Løp med halve poeng gir halv bonus. Bonusen er med i poengene for løpet, i standings og i eksportene.</p></section>
       <section class="panel"><h3>Divisjoner</h3>
         <label class="chk"><input type="checkbox" ${D.d2.enabled ? "checked" : ""} data-dr="d2.enabled" /> Egen tabell for Division 2</label>
         <label class="fld"><span>Navn på divisjonen</span><input value="${esc(D.d2.name || "Division 2")}" data-dr="d2.name" /></label>
