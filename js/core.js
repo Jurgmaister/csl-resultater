@@ -246,19 +246,22 @@ const CORE = (() => {
   /** Bonus for fast bil: { enabled, pts } fra league.carBonus, eller null når den er av. */
   function carBonusOf(league) {
     const b = league && league.carBonus;
-    return b && b.enabled && +b.pts > 0 ? { pts: +b.pts, min: Math.max(0, parseInt(b.min, 10) || 0) } : null;
+    return b && b.enabled && +b.pts > 0 ? { pts: +b.pts, min: Math.max(0, parseInt(b.min, 10) || 0), per: ["round", "race"].includes(b.per) ? b.per : "season" } : null;
   }
   /** Bonus for fast bil: gis én gang når alle løp i sesongen er kjørt, til førere som har brukt samme bil i alle løp de kjørte
       (løp de sto over teller ikke).
       Sjekkes etter hvert løp. Gir { on, pts, done, played, map } der map: nøkkel (norm(navn)) →
-      { state: "ok" (ligger an) | "won" (fått bonus) | "lost" (mistet), car, why }. */
+      { state: "ok" (ligger an) | "won" (fått bonus) | "lost" (mistet), car, why, amount }.
+      per = "season": pts én gang ved sesongslutt. per = "round"/"race": pts for hver runde/hvert løp føreren kjører,
+      unntatt førerens første runde (også heat i den), halvert i løp med halve poeng. Bytter føreren bil,
+      mistes all bonus. amount = bonus som legges til totalen nå. */
   function carBonusStatus(league, results) {
     const cb = carBonusOf(league);
     const all = raceKeys(league);
     const played = all.filter((k) => results && results[k.id]);
     const done = all.length > 0 && played.length === all.length;
     const map = new Map();
-    if (!cb) return { on: false, pts: 0, done, played: played.length, map };
+    if (!cb) return { on: false, pts: 0, per: "season", done, played: played.length, map };
     const lbl = (k) => "R" + k.round + " " + k.label;
     played.forEach((k) => {
       const seen = new Set();
@@ -267,8 +270,14 @@ const CORE = (() => {
         if (seen.has(key)) continue;
         seen.add(key);
         let s = map.get(key);
-        if (!s) { map.set(key, { state: "ok", car: r.car || "", carN: c, from: lbl(k), n: 1 }); continue; }
+        if (!s) { map.set(key, { state: "ok", car: r.car || "", carN: c, from: lbl(k), n: 1, first: k.round, rounds: new Map(), acc: 0 }); continue; }
         s.n++;
+        if (k.round !== s.first) {
+          const h = results[k.id].half ? 0.5 : 1;
+          if (cb.per === "race") s.acc += cb.pts * h;
+          // runde: full bonus hvis minst ett av førerens løp i runden gir fulle poeng
+          s.rounds.set(k.round, Math.max(s.rounds.get(k.round) || 0, h));
+        }
         if (s.state !== "ok" || !c) continue;
         if (!s.carN) { s.carN = c; s.car = r.car; continue; }
         if (c !== s.carN) { s.state = "lost"; s.why = "Byttet fra " + s.car + " til " + r.car + " i " + lbl(k); }
@@ -281,7 +290,13 @@ const CORE = (() => {
       if (s.state === "ok" && s.need > left) { s.state = "lost"; s.why = "Kjørte " + s.n + " løp, minst " + cb.min + " kreves" + (left ? " (" + left + " igjen)" : ""); }
     }
     if (done) for (const s of map.values()) if (s.state === "ok") s.state = "won";
-    return { on: true, pts: cb.pts, min: cb.min, done, played: played.length, map };
+    for (const s of map.values()) {
+      if (cb.per === "round") s.acc = [...s.rounds.values()].reduce((t, h) => t + cb.pts * h, 0);
+      s.acc = round2(s.acc);
+      s.amount = s.state === "lost" ? 0 : cb.per === "season" ? (s.state === "won" ? cb.pts : 0) : s.acc;
+      delete s.rounds;
+    }
+    return { on: true, pts: cb.pts, min: cb.min, per: cb.per, done, played: played.length, map };
   }
 
   function computeRace(result, league, drivers, extra) {
@@ -397,7 +412,7 @@ const CORE = (() => {
       if (best > 0 && list.length > best) list.slice(best).forEach((x) => (d.cells[x.id].dropped = true));
       d.total = round2(list.filter((x) => !d.cells[x.id].dropped).reduce((s, x) => s + x.pts, 0));
       d.car = bonus.on ? bonus.map.get(d.key) || null : null;
-      d.bonus = d.car && d.car.state === "won" ? bonus.pts : 0;
+      d.bonus = d.car ? d.car.amount || 0 : 0;
       d.total = round2(d.total + d.bonus);
       d.sorted = list.map((x) => x.pts);
       d.wins = keys.filter((k) => d.cells[k.id] && d.cells[k.id].rank === 1).length;

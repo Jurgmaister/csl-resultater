@@ -242,7 +242,7 @@
     const columns = [{ label: "Pos", w: 44, align: "c", bold: true }, { label: "Driver", w: 210, align: "l", bold: true }];
     if (mode === "all" && L.d2 && L.d2.enabled) columns.push({ label: "Div", w: 40, align: "c" });
     keys.forEach((k) => columns.push({ label: k.label, w: 50, align: "c" }));
-    const bCol = st.bonus.on && st.bonus.done;
+    const bCol = st.bonus.on && (st.bonus.done || st.bonus.per !== "season");
     if (bCol) columns.push({ label: "Bonus", w: 50, align: "c" });
     columns.push({ label: "Total", w: 66, align: "r", bold: true });
     const lead = columns.length - keys.length - (bCol ? 2 : 1);
@@ -280,7 +280,7 @@
         <button class="${mode === "all" ? "on" : ""}" data-act="stMode" data-v="all">Totalt</button>
         <button class="${mode === "d2" ? "on" : ""}" data-act="stMode" data-v="d2">${esc(d2n)}</button></div>` : "";
     const head = `<div class="viewhead"><div><h2>${esc(m.title)}</h2>
-      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}${m.st.bonus.on ? ` · ${fmtPts(m.st.bonus.pts)} bonuspoeng for samme bil i alle løp man kjører${m.st.bonus.min ? ` (minst ${m.st.bonus.min} løp)` : ""}${m.st.bonus.done ? " (lagt til)" : ", gis når alle løp er kjørt"}` : ""}</p></div>
+      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}${m.st.bonus.on ? ` · ${fmtPts(m.st.bonus.pts)} bonuspoeng ${m.st.bonus.per === "race" ? "per løp" : m.st.bonus.per === "round" ? "per runde" : ""} for samme bil i alle løp man kjører${m.st.bonus.min ? ` (minst ${m.st.bonus.min} løp)` : ""}${m.st.bonus.per !== "season" ? ", fra andre runde man kjører (lagt til)" : m.st.bonus.done ? " (lagt til)" : ", gis når alle løp er kjørt"}` : ""}</p></div>
       <div class="tools">${seg}${exportBar("st")}</div></div>`;
     if (!m.st.rows.length) return head + `<div class="empty"><h3>Ingen resultater ennå</h3><p class="muted">Standings fylles ut så snart første løp er importert.</p>
       ${S.canWrite ? `<button class="btn primary" data-act="tab" data-v="import">Importer første løp</button>` : ""}</div>`;
@@ -300,7 +300,7 @@
       const c = r.car; if (!c) return "";
       if (c.state === "won") return `<span class="cbs won" title="Samme bil i alle løp: ${esc(c.car)}">+${fmtPts(r.bonus)}</span>`;
       const msg = c.state === "ok" ? `${r.name}: samme bil i alle løp så langt (${c.car}), ${c.n} løp kjørt${c.need ? `, trenger ${c.need} til` : ""}` : `${r.name}: ${c.why || "mistet bonusen"}`;
-      return `<button class="cbs ${c.state}" data-act="cbWhy" data-msg="${esc(msg)}" title="${esc(msg)}">${c.state === "ok" ? "Ligger an" : "Mistet"}</button>`;
+      return `<button class="cbs ${c.state}" data-act="cbWhy" data-msg="${esc(msg)}" title="${esc(msg)}">${c.state === "ok" ? (r.bonus ? "+" + fmtPts(r.bonus) : "Ligger an") : "Mistet"}</button>`;
     };
     const body = m.st.rows.map((r) => {
       const pc = penCount(r.key);
@@ -1114,7 +1114,7 @@
       <div class="row"><button class="btn sm" data-act="copyNewAcc">Kopier innlogging</button><button class="btn sm ghost" data-act="hideNewAcc">Ferdig</button></div></div>`;
   }
   function viewSetup(L) {
-    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, ...(L.carBonus || {}) }, stStyle: L.stStyle || "", logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
+    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     const P = D.protests;
@@ -1158,8 +1158,8 @@
         <label class="fld"><span>Poengskala fra 1. plass og nedover, skilt med komma</span><textarea rows="4" data-dr="scaleText">${esc(D.scale.join(", "))}</textarea></label>
         <label class="fld inline"><span>Tellende løp (0 = alle teller)</span><input type="number" min="0" value="${+D.bestOf || 0}" data-dr="bestOf" class="num" /></label>
         <label class="chk"><input type="checkbox" ${D.carBonus.enabled ? "checked" : ""} data-dr="carBonus.enabled" /> Bonuspoeng for fast bil</label>
-        ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonuspoeng</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label><label class="fld inline"><span>Minste antall løp (0 = ingen grense)</span><input type="number" min="0" step="1" value="${+D.carBonus.min || 0}" data-dr="carBonus.min" class="num" /></label>` : ""}
-        <p class="muted small">Bonusen gis én gang, når alle løp i sesongen er importert, til førere som har brukt samme bil i alle løp de kjørte. Bilen i førerens første løp er den faste bilen. Å stå over løp gjør ikke noe, men den som bytter bil, mister bonusen. Med minste antall løp må føreren også ha kjørt minst så mange løp. Den som ikke lenger kan nå det, mister bonusen. Standings viser etter hvert løp hvem som ligger an og hvem som har mistet den. Bonusen legges til totalen i standings og eksportene.</p></section>
+        ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonus gis</span><select data-dr="carBonus.per">${[["season", "Én gang, når sesongen er ferdig"], ["round", "Per runde"], ["race", "Per løp"]].map(([v, t]) => `<option value="${v}" ${(D.carBonus.per || "season") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label><label class="fld inline"><span>Bonuspoeng${D.carBonus.per === "race" ? " per løp" : D.carBonus.per === "round" ? " per runde" : ""}</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label><label class="fld inline"><span>Minste antall løp (0 = ingen grense)</span><input type="number" min="0" step="1" value="${+D.carBonus.min || 0}" data-dr="carBonus.min" class="num" /></label>` : ""}
+        <p class="muted small">Bonusen gis én gang, når alle løp i sesongen er importert, til førere som har brukt samme bil i alle løp de kjørte. Bilen i førerens første løp er den faste bilen. Å stå over løp gjør ikke noe, men den som bytter bil, mister bonusen. Med minste antall løp må føreren også ha kjørt minst så mange løp. Den som ikke lenger kan nå det, mister bonusen. Standings viser etter hvert løp hvem som ligger an og hvem som har mistet den. Bonusen legges til totalen i standings og eksportene. Per runde eller per løp: bonusen gis for hver runde eller hvert løp man kjører, fra og med andre runde man kjører (heat i første runde gir ikke bonus), og halveres i løp med halve poeng. Bytter man bil, mister man all bonus.</p></section>
       <section class="panel"><h3>Divisjoner</h3>
         <label class="chk"><input type="checkbox" ${D.d2.enabled ? "checked" : ""} data-dr="d2.enabled" /> Egen tabell for Division 2</label>
         <label class="fld"><span>Navn på divisjonen</span><input value="${esc(D.d2.name || "Division 2")}" data-dr="d2.name" /></label>
@@ -1382,7 +1382,7 @@
       if (!D.name.trim()) return toast("Serien må ha et navn.", "err");
       if (!D.scale.length) return toast("Poengskalaen er tom. Skriv inn poeng skilt med komma.", "err");
       const lost = Object.values(S.results).filter((r) => r.round > D.rounds.length || !D.races.find((x) => x.key === r.race)).length;
-      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0) }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", logo: D.logo || "" };
+      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", logo: D.logo || "" };
       if (D.protests) { if (!D.protests.kinds.length) D.protests.kinds = ["Annet"]; patch.protests = D.protests; }
       const ok = await write(() => S.db.doc("leagues/" + L.id).update(patch), "Oppsettet er lagret.");
       // Oppdater ligaen i minnet med en gang, ellers bygges skjemaet på nytt fra de gamle verdiene
@@ -1579,6 +1579,7 @@
   document.addEventListener("change", async (e) => {
     const t = e.target, c = t.dataset.chg, L = league();
     if (t.dataset.dr && t.type === "checkbox") { setDraft(t.dataset.dr, t.checked); render(); return; }
+    if (t.dataset.dr === "carBonus.per") { setDraft(t.dataset.dr, t.value); render(); return; }
     if (!c) return;
     if (c === "league") { selectLeague(t.value); return; }
     if (c.startsWith("pf.")) { S.pv.f[c.slice(3)] = t.value; render(); return; }
