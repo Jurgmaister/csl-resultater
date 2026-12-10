@@ -77,8 +77,12 @@ const DATA = (() => {
     const out = {}; (data || []).forEach((r) => (out[r.rid] = { ...r.data, id: r.rid })); return out;
   }
   async function isAdmin() { const { data, error } = await sb.rpc("is_admin"); if (error) return false; return !!data; }
-  async function listAdmins() { const { data, error } = await sb.from("admins").select("email,added_at").order("added_at"); err(error); return data || []; }
-  async function addAdmin(email) { const { error } = await sb.from("admins").insert({ email: email.trim().toLowerCase() }); err(error); }
+  async function listAdmins() { const { data, error } = await sb.from("admins").select("*").order("added_at"); err(error); return data || []; }
+  async function addAdmin(email, name) { const row = { email: email.trim().toLowerCase() }; if (name) row.name = name.trim(); const { error } = await sb.from("admins").insert(row); err(error); }
+  /** Navn på arrangør eller steward (tbl = "admins" eller "stewards"). */
+  async function setStaffName(tbl, email, name) { const { error } = await sb.from(tbl).update({ name: (name || "").trim() }).eq("email", email); err(error); }
+  /** Bruker-ID → navn for arrangører og stewards (bare for stewards). Tom hvis funksjonen ikke finnes ennå. */
+  async function staffNames() { const { data, error } = await sb.rpc("staff_names"); if (error) return new Map(); return new Map((data || []).map((r) => [r.user_id, r.name])); }
   async function removeAdmin(email) { const { error } = await sb.from("admins").delete().eq("email", email); err(error); }
 
   /* ---- protester ---- */
@@ -132,8 +136,8 @@ const DATA = (() => {
     // Flere rader i samme insert: Supabase setter manglende felt til null i stedet for standardverdien
     const rows = list.map((e) => ({ by_driver: null, token: 0, text: "", video: "", private: false, ...e }));
     const { error } = await sb.from("protest_events").insert(rows); err(error); onWrite("protests"); }
-  async function listStewards() { const { data, error } = await sb.from("stewards").select("email,added_at").order("added_at"); if (missing(error)) return []; err(error); return data || []; }
-  async function addSteward(email) { const { error } = await sb.from("stewards").insert({ email: email.trim().toLowerCase() }); err(error); }
+  async function listStewards() { const { data, error } = await sb.from("stewards").select("*").order("added_at"); if (missing(error)) return []; err(error); return data || []; }
+  async function addSteward(email, name) { const row = { email: email.trim().toLowerCase() }; if (name) row.name = name.trim(); const { error } = await sb.from("stewards").insert(row); err(error); }
   async function removeSteward(email) { const { error } = await sb.from("stewards").delete().eq("email", email); err(error); }
 
   /* ---- passord (arrangør) ---- */
@@ -179,5 +183,5 @@ const DATA = (() => {
 
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
   return { init, db, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
-           loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, sendReset, setPassword, createAccount, accounts };
+           loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, setStaffName, staffNames, sendReset, setPassword, createAccount, accounts };
 })();

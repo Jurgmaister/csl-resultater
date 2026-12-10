@@ -64,12 +64,13 @@
     const [p, ev] = await Promise.all([DATA.loadProtests(lid), DATA.loadEvents(lid)]);
     if (S.lid !== lid) return;
     S.protests = p; S.pevents = ev; S.quota = {}; S.protestsLoaded = true;
+    if (S.canSteward && !S.staff) S.staff = await DATA.staffNames().catch(() => new Map());
   }
 
   async function checkAdmin() {
     S.canWrite = S.session ? await DATA.isAdmin() : false;
     S.canSteward = S.session ? await DATA.isSteward() : false;
-    S.admins = null; S.stewards = null; S.accounts = null;
+    S.admins = null; S.stewards = null; S.accounts = null; S.staff = null;
     if (!S.canWrite && ["import", "setup", "admin"].includes(S.tab)) S.tab = "standings";
     if (S.lid) { try { await loadProtestData(S.lid); } catch (e) {} }
     render();
@@ -688,7 +689,7 @@
     const R = S.reply && S.reply.id === p.id ? S.reply : null;
     if (R && R.kind === "appeal" && R.driver) needQuota(L, p.round, R.driver);
     const rq = R && R.driver ? S.quota[quotaKey(p.round, R.driver)] : null;
-    const kindName = { submitted: "Protest sendt inn", response: "Svar / nytt bevis", appeal: "Anke sendt inn", review: "Under behandling", decision: "Avgjørelse publisert", refund: "Protest gitt tilbake", closed: "Saken er lukket", reopened: "Saken er gjenåpnet", note: "Notat" };
+    const kindName = { submitted: "Protest sendt inn", response: "Svar / nytt bevis", appeal: "Anke sendt inn", review: "Under behandling", decision: "Avgjørelse publisert", refund: "Protest gitt tilbake", closed: "Saken er lukket", reopened: "Saken er gjenåpnet", note: "Notat", draft: "Utkast til avgjørelse lagret" };
     const decBox = d ? `<div class="decision ${p.status === "appealed" ? "old" : ""}">
         <h3>${p.status === "appealed" ? "Avgjørelse (anket)" : "Stewardenes avgjørelse"}</h3>
         <div class="out">${esc(outcomeText(d))}</div>
@@ -731,8 +732,8 @@
       </div><div>
         ${stew}
         <div class="panel"><h3>Sakshistorikk</h3><ul class="hist">
-          ${evs.map((e) => `<li><div class="when">${fmtDate(e.at)} · ${esc(e.author || "")}</div><b>${esc(kindName[e.kind] || e.kind)}</b>${e.private ? `<span class="priv">Bare stewards</span>` : ""}
-            ${e.text ? `<div class="muted evtext">${esc(e.text)}</div>` : ""}${safeUrl(e.video) ? `<div class="small"><a href="${esc(safeUrl(e.video))}" target="_blank" rel="noopener noreferrer nofollow">Video ↗</a></div>` : ""}
+          ${evs.map((e) => `<li><div class="when">${fmtDate(e.at)} · ${esc(authorLabel(e))}</div><b>${esc(kindName[e.kind] || e.kind)}</b>${e.private ? `<span class="priv">Bare stewards</span>` : ""}
+            ${e.kind === "draft" ? draftText(e) : e.text ? `<div class="muted evtext">${esc(e.text)}</div>` : ""}${safeUrl(e.video) ? `<div class="small"><a href="${esc(safeUrl(e.video))}" target="_blank" rel="noopener noreferrer nofollow">Video ↗</a></div>` : ""}
             ${e.token ? `<div class="muted small">Protester: ${e.token > 0 ? "+" : ""}${e.token}</div>` : ""}</li>`).join("") || `<li class="muted">Ingen hendelser ennå.</li>`}
         </ul></div>
       </div></div>`;
@@ -772,8 +773,33 @@
     const o = (D.ruleOther || "").trim();
     return CORE.RULE_OTHER + (o ? ": " + o : "");
   }
+  /** Navn på steward/arrangør som laget hendelsen (bare internt). */
+  const staffName = (e) => (S.staff && e.user_id && S.staff.get(e.user_id)) || "en steward";
+  /** Utad står det «Stewards»; internt «Steward · Navn». */
+  function authorLabel(e) {
+    const a = e.author || "";
+    const n = S.canSteward && S.staff && e.user_id && S.staff.get(e.user_id);
+    if (!n || !["Stewards", "Race Control"].includes(a)) return a;
+    return (a === "Stewards" ? "Steward" : a) + " · " + n;
+  }
+  const draftData = (e) => { try { return JSON.parse(e.text); } catch (x) { return null; } };
+  function draftText(e) {
+    const j = draftData(e); if (!j) return "";
+    return `<div class="muted evtext">${esc(j.sum || "")}${j.d && j.d.note ? "\nNotat: " + esc(j.d.note) : ""}</div>`;
+  }
+  /** Siste utkast etter siste publiserte avgjørelse eller gjenåpning, ellers null. */
+  function latestDraft(p) {
+    if (!S.canSteward) return null;
+    const evs = S.pevents.filter((e) => e.protest_id === p.id);
+    let last = null;
+    for (const e of evs) { if (e.kind === "draft") last = e; else if (["decision", "reopened", "appeal"].includes(e.kind)) last = null; }
+    const j = last && draftData(last);
+    return j && j.d ? { e: last, d: j.d } : null;
+  }
   function viewDecide(L, p) {
     const by = driverName(p.by_driver, p.by_name), ag = accusedText(p);
+    const dr = latestDraft(p);
+    if ((!S.dec || S.dec.id !== p.id) && dr) { S.dec = { ...dr.d, id: p.id }; }
     if (!S.dec || S.dec.id !== p.id) {
       const d = p.decision || {};
       const ps = decPens(d), f = (t) => ps.find((x) => x.t === t);
@@ -797,6 +823,7 @@
       <p class="small"><button class="linkbtn" data-act="openCase" data-no="${p.no}">← Tilbake til sak #${p.no}</button></p>
       <h2>${p.status === "appealed" ? "Behandle anke i" : "Avgjør"} sak #${p.no}</h2>
       <p class="muted">R${p.round} ${esc(raceLabel(L, p.race))}${p.lap != null ? " · Runde " + p.lap : ""} · ${esc(by)} mot ${esc(ag)}${p.kind ? " · " + esc(p.kind) : ""}</p>
+      ${dr ? `<div class="status prov"><b>Utkast</b><span>Lagret av ${esc(staffName(dr.e))}, ${fmtDate(dr.e.at, true)}. Ikke publisert ennå. Førere og publikum ser bare «Under behandling».</span></div>` : ""}
       <form data-form="decide">
       <div class="fld"><span>Utfall</span><div class="seg radio">${radio("outcome", "nfa", "Ingen videre handling")}${radio("outcome", "warn", "Advarsel")}${radio("outcome", "pen", "Straff")}${radio("outcome", "rejected", "Avvist (ugyldig protest)")}</div></div>
       ${who ? `<div class="fld"><span>Hvem får ${D.outcome === "pen" ? "straffen" : "advarselen"}${whoIds.length > 1 ? " (kryss av, lik avgjørelse for alle som krysses av)" : ""}</span><div class="wholist">${whoList}</div>${addSel}</div>` : ""}
@@ -808,11 +835,13 @@
       <label class="fld"><span>Regel${who ? "" : " (valgfritt)"}</span><select data-chg="dec.ruleSel" ${who ? "required" : ""}><option value="">Velg regel…</option>${CORE.protestRules(L).map((x) => `<option ${x === D.ruleSel ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
       ${D.ruleSel === CORE.RULE_OTHER ? `<label class="fld"><span>Hvilken regel?</span><input value="${esc(D.ruleOther)}" data-chg="dec.ruleOther" maxlength="200" placeholder="Beskriv regelen eller punktet i regelheftet" required /></label>` : ""}
       <label class="fld"><span>Begrunnelse (vises offentlig)</span><textarea data-chg="dec.reason" maxlength="4000" style="font-family:var(--body);font-size:15px;min-height:80px">${esc(D.reason)}</textarea></label>
+      <label class="fld"><span>Internt notat (bare stewards, publiseres ikke)</span><textarea data-chg="dec.note" maxlength="2000" style="font-family:var(--body);font-size:15px;min-height:60px" placeholder="Til de andre stewardene, f.eks. hva som gjenstår før saken kan publiseres">${esc(D.note || "")}</textarea></label>
       ${D.outcome === "pen" ? `<div class="applybox"><label class="chk"><input type="checkbox" data-chg="dec.apply" ${D.apply ? "checked" : ""} /> Legg straffen inn i resultatet for R${p.round} ${esc(raceLabel(L, p.race))}</label>
         ${D.apply ? `<div class="effect"><div class="lbl">Forhåndsvisning av effekten</div>${decisionPreview(L, p, D)}</div>` : ""}
         <span class="muted small">Resultatlisten og standings oppdateres når avgjørelsen publiseres, og straffen vises med lenke til saken.</span></div>` : ""}
       ${p.status !== "appealed" && !p.by_driver ? "" : `<label class="chk"><input type="checkbox" data-chg="dec.refund" ${D.refund ? "checked" : ""} /> ${p.status === "appealed" ? "Anken førte fram" : "Protesten førte fram"} – gi protesten tilbake til ${esc(target)}</label>`}
-      <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="openCase" data-no="${p.no}">Avbryt</button><button class="btn primary" type="submit" ${S.busy === "decide" ? "disabled" : ""}>Publiser avgjørelse</button></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="openCase" data-no="${p.no}">Avbryt</button><button class="btn" type="button" data-act="decDraft" ${S.busy ? "disabled" : ""}>Lagre utkast</button><button class="btn primary" type="submit" ${S.busy === "decide" ? "disabled" : ""}>Publiser avgjørelse</button></div>
+      <p class="muted small" style="text-align:right">«Lagre utkast» lagrer forslaget med ditt navn, slik at andre stewards kan se og endre det. Det er ingen frist for å publisere.</p>
       </form></section>`;
   }
 
@@ -1126,20 +1155,21 @@
     const noAcc = (email) => S.accounts instanceof Set && !S.accounts.has(String(email).toLowerCase());
     const accTag = (email) => noAcc(email) ? ` <span class="tag noacc" title="Kan ikke logge inn ennå. Trykk «Passord» og «Sett passordet» for å lage kontoen.">ingen konto</span>` : "";
     const accHint = (list) => (list || []).some((a) => noAcc(a.email)) ? `<p class="small warnt">De som er merket «ingen konto» kan ikke logge inn ennå, og får ingen e-post. Trykk «Passord», lag et passord og trykk «Sett passordet». Da opprettes kontoen, og du gir passordet til personen.</p>` : "";
+    const nameIn = (tbl, a) => `<input class="staffname" value="${esc(a.name || "")}" placeholder="Navn" maxlength="80" data-chg="staffName" data-tbl="${tbl}" data-email="${esc(a.email)}" aria-label="Navn på ${esc(a.email)}" />`;
     const stewPanel = !Array.isArray(S.protests) ? `      <section class="panel"><h3>Stewards</h3><p class="muted small">Stewards krever protestsystemet. Kjør <code>supabase/protester.sql</code> i Supabase og last siden på nytt.</p></section>` : `
       <section class="panel"><h3>Stewards</h3><p class="muted small">Stewards kan behandle og avgjøre protester, men ikke endre oppsett eller importere resultater. Arrangører kan også avgjøre protester.</p>
-        ${S.stewards ? (S.stewards.length ? `<ul class="admins">${S.stewards.map((a) => `<li><span>${esc(a.email)}${accTag(a.email)}</span><span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmSteward" data-email="${esc(a.email)}">Fjern</button></span></li>`).join("")}</ul>` : `<p class="small muted">Ingen stewards ennå.</p>`) : `<p class="muted small">Henter…</p>`}
+        ${S.stewards ? (S.stewards.length ? `<ul class="admins">${S.stewards.map((a) => `<li>${nameIn("stewards", a)}<span>${esc(a.email)}${accTag(a.email)}</span><span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmSteward" data-email="${esc(a.email)}">Fjern</button></span></li>`).join("")}</ul>` : `<p class="small muted">Ingen stewards ennå.</p>`) : `<p class="muted small">Henter…</p>`}
         ${accHint(S.stewards)}${newAccBox("steward")}
-        <form data-form="addSteward" class="addrow"><input id="stewardEmail" type="email" placeholder="e-post til ny steward" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
+        <form data-form="addSteward" class="addrow"><input id="stewardName" placeholder="navn" maxlength="80" aria-label="Navn" /><input id="stewardEmail" type="email" placeholder="e-post til ny steward" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
         <p class="muted small">«Legg til» lager også kontoen med et tilfeldig passord, som du gir til stewarden. Har personen konto fra før, beholdes passordet. Førere sender inn protester uten å logge inn.</p></section>`;
     return `<div class="viewhead"><div><h2>Admin</h2><p class="muted">Brukere og tilganger. Gjelder alle ligaer, og lagres med en gang.</p></div></div>
       <div class="setup">
       <section class="panel"><h3>Arrangører</h3><p class="muted small">Disse kan logge inn og importere, redigere og slette i alle ligaer.</p>
         ${S.admins ? `<ul class="admins">${S.admins.map((a) => { const me = S.session && a.email === (S.session.user.email || "").toLowerCase();
-          return `<li><span>${esc(a.email)}${me ? ` <span class="tag">deg</span>` : accTag(a.email)}</span>${me ? "" : `<span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmAdmin" data-email="${esc(a.email)}">Fjern</button></span>`}</li>`; }).join("")}</ul>`
+          return `<li>${nameIn("admins", a)}<span>${esc(a.email)}${me ? ` <span class="tag">deg</span>` : accTag(a.email)}</span>${me ? "" : `<span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmAdmin" data-email="${esc(a.email)}">Fjern</button></span>`}</li>`; }).join("")}</ul>`
           : `<p class="muted small">Henter…</p>`}
         ${accHint(S.admins)}${newAccBox("admin")}
-        <form data-form="addAdmin" class="addrow"><input id="adminEmail" type="email" placeholder="e-post til ny arrangør" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
+        <form data-form="addAdmin" class="addrow"><input id="adminName" placeholder="navn" maxlength="80" aria-label="Navn" /><input id="adminEmail" type="email" placeholder="e-post til ny arrangør" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
         <p class="muted small">«Legg til» lager også kontoen med et tilfeldig passord, som du gir til personen. Har personen konto fra før, beholdes passordet. Det sendes ingen e-post.</p></section>
       <section class="panel" id="pwPanel"><h3>Passord for brukere</h3>
         <p class="muted small">Lag konto til en ny arrangør eller steward, eller hjelp en som har glemt passordet. «Sett passordet» lager kontoen hvis den ikke finnes, og du gir passordet til personen. «Send lenke» virker bare for en konto som finnes.</p>
@@ -1261,6 +1291,21 @@
     pFilterDrv: (b) => { S.tab = "protests"; S.pv = { mode: "list", id: null, f: { rid: "", no: "", drv: b.dataset.name, st: "" } }; render(); window.scrollTo(0, 0); },
     reply: (b) => { S.reply = { id: S.pv.id, kind: b.dataset.v }; render(); const t = $("#rpText"); if (t) t.focus(); },
     replyCancel: () => { S.reply = null; render(); },
+    decDraft: async () => {
+      const L = league(), D = S.dec, p = (S.protests || []).find((x) => x.id === (D && D.id)); if (!p || !D) return;
+      const who = D.outcome === "pen" || D.outcome === "warn";
+      const pens = D.outcome === "pen" ? formPens(D) : [];
+      const sum = outcomeText({ outcome: D.outcome, pens, pen: pens[0] || null }) + (who && D.drivers.length ? " · " + D.drivers.map((id) => driverName(id, "")).join(", ") : "") + (ruleText(D) ? " · " + ruleText(D) : "");
+      const d = { ...D }; delete d.id;
+      S.busy = "draft"; render();
+      const ok = await write(async () => {
+        if (p.status === "submitted") await DATA.updateProtest(p.id, { status: "review" });
+        await DATA.addEvents([{ protest_id: p.id, league_id: L.id, kind: "draft", author: "Stewards", round: p.round, private: true, text: JSON.stringify({ sum, d }) }]);
+      }, "Utkastet er lagret. Det er ikke publisert.");
+      S.busy = "";
+      if (ok) await loadProtestData(L.id);
+      render();
+    },
     pDecide: () => { S.pv.mode = "decide"; S.dec = null; render(); window.scrollTo(0, 0); },
     decPen: (b) => {
       const D = S.dec; if (!D) return;
@@ -1454,13 +1499,13 @@
     }
     if (f.dataset.form === "addSteward") {
       const email = $("#stewardEmail").value.trim(); if (!email) return;
-      const ok = await write(() => DATA.addSteward(email), null);
+      const ok = await write(() => DATA.addSteward(email, $("#stewardName").value), null);
       if (ok) { S.stewards = null; S.accounts = null; render(); await afterAdd(email, "Stewarden", "steward"); }
       return;
     }
     if (f.dataset.form === "addAdmin") {
       const email = $("#adminEmail").value.trim(); if (!email) return;
-      const ok = await write(() => DATA.addAdmin(email), null);
+      const ok = await write(() => DATA.addAdmin(email, $("#adminName").value), null);
       if (ok) { S.admins = null; S.accounts = null; render(); await afterAdd(email, "Arrangøren", "admin"); }
       return;
     }
@@ -1505,6 +1550,7 @@
       return;
     }
     if (c === "reply.driver" && S.reply) { S.reply.driver = t.value; S.reply.text = $("#rpText").value; S.reply.video = $("#rpVideo").value; render(); return; }
+    if (c === "staffName") { const ok = await write(() => DATA.setStaffName(t.dataset.tbl, t.dataset.email, t.value), "Navnet er lagret."); if (ok) { S.staff = null; if (S.canSteward) S.staff = await DATA.staffNames().catch(() => new Map()); } return; }
     if (c === "dec.who" && S.dec) { const id = t.dataset.id; S.dec.drivers = S.dec.drivers.filter((x) => x !== id).concat(t.checked ? [id] : []); render(); return; }
     if (c === "dec.add" && S.dec) { if (t.value && !S.dec.drivers.includes(t.value)) S.dec.drivers.push(t.value); render(); return; }
     if (c.startsWith("dec.") && S.dec) {

@@ -29,6 +29,7 @@ siste først når noen eksporterer.
 | `supabase/protester.sql` | Protestsystemet alene (samme innhold som nederst i `schema.sql`), for eksisterende prosjekt |
 | `supabase/passord.sql` | `admin_set_password()`: arrangør setter passord på en konto (samme innhold som nederst i `schema.sql`) |
 | `supabase/flere-forere.sql` | Protest mot flere førere: kolonnen `protests.against_more` og nye `file_protest`/`protest_reply` (samme innhold som i `schema.sql`) |
+| `supabase/navn.sql` | Navn på arrangører/stewards (`admins.name`, `stewards.name`) og `staff_names()` (bruker-ID → navn, bare for stewards) (samme innhold som nederst i `schema.sql`) |
 
 Innlogging: `onAuthStateChange` må registreres rett etter `createClient`, ellers går `PASSWORD_RECOVERY`
 fra «Glemt passord?»-lenken tapt. Arrangører lager kontoer for andre med en egen klient
@@ -53,6 +54,7 @@ En protest kan gjelde flere førere: `against_driver` + `against_more` (jsonb `[
 Avgjørelsen er lik for alle, men stewards krysser av hvem den gjelder: `decision.drivers` `[{id, name}]` (eldre saker har bare
 `decision.driver`; les med `CORE.decisionDrivers`). Innloggede arrangører og stewards kan sende inn som «Race Control»
 (`by_driver` null, `by_name` = navnet), skrevet rett i tabellen med `DATA.stewardProtest`, uten kvote og frist.
+Utkast til avgjørelse: «Lagre utkast» skriver en privat hendelse `kind: "draft"` med `text` = JSON `{sum, d}` (hele skjemaet, også internt notat); siste utkast etter siste avgjørelse/gjenåpning/anke fylles inn i skjemaet. Ingen frist for å publisere. Navn: utad står det «Stewards»; internt viser sakshistorikken «Steward · Navn» ut fra `protest_events.user_id` og `staff_names()`.
 Endringer i skjemaet må kjøres manuelt i Supabase SQL Editor og legges inn i `supabase/schema.sql`.
 Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, i koden.
 
