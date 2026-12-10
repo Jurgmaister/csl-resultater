@@ -54,7 +54,7 @@ En protest kan gjelde flere førere: `against_driver` + `against_more` (jsonb `[
 Avgjørelsen er lik for alle, men stewards krysser av hvem den gjelder: `decision.drivers` `[{id, name}]` (eldre saker har bare
 `decision.driver`; les med `CORE.decisionDrivers`). Innloggede arrangører og stewards kan sende inn som «Race Control»
 (`by_driver` null, `by_name` = navnet), skrevet rett i tabellen med `DATA.stewardProtest`, uten kvote og frist.
-Utkast til avgjørelse: «Lagre utkast» skriver en privat hendelse `kind: "draft"` med `text` = JSON `{sum, d}` (hele skjemaet, også internt notat); siste utkast etter siste avgjørelse/gjenåpning/anke fylles inn i skjemaet. Ingen frist for å publisere. Navn: utad står det «Stewards»; internt viser sakshistorikken «Steward · Navn» ut fra `protest_events.user_id` og `staff_names()`.
+«Behandle saken»: hver steward legger inn sin vurdering som privat hendelse `kind: "assess"` (`text` = JSON `{sum, sug, pen, comment}`); siste per steward siden siste avgjørelse/gjenåpning/anke vises i saken og i «Avgjør sak». Utkast til avgjørelse: «Lagre utkast» skriver en privat hendelse `kind: "draft"` med `text` = JSON `{sum, d}` (hele skjemaet, også internt notat); siste utkast etter siste avgjørelse/gjenåpning/anke fylles inn i skjemaet. Ingen frist for å publisere. Navn: utad står det «Stewards»; internt viser sakshistorikken «Steward · Navn» ut fra `protest_events.user_id` og `staff_names()`.
 Endringer i skjemaet må kjøres manuelt i Supabase SQL Editor og legges inn i `supabase/schema.sql`.
 Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, i koden.
 

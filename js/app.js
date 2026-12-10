@@ -689,7 +689,7 @@
     const R = S.reply && S.reply.id === p.id ? S.reply : null;
     if (R && R.kind === "appeal" && R.driver) needQuota(L, p.round, R.driver);
     const rq = R && R.driver ? S.quota[quotaKey(p.round, R.driver)] : null;
-    const kindName = { submitted: "Protest sendt inn", response: "Svar / nytt bevis", appeal: "Anke sendt inn", review: "Under behandling", decision: "Avgjørelse publisert", refund: "Protest gitt tilbake", closed: "Saken er lukket", reopened: "Saken er gjenåpnet", note: "Notat", draft: "Utkast til avgjørelse lagret" };
+    const kindName = { submitted: "Protest sendt inn", response: "Svar / nytt bevis", appeal: "Anke sendt inn", review: "Under behandling", decision: "Avgjørelse publisert", refund: "Protest gitt tilbake", closed: "Saken er lukket", reopened: "Saken er gjenåpnet", note: "Notat", draft: "Utkast til avgjørelse lagret", assess: "Vurdering lagt inn" };
     const decBox = d ? `<div class="decision ${p.status === "appealed" ? "old" : ""}">
         <h3>${p.status === "appealed" ? "Avgjørelse (anket)" : "Stewardenes avgjørelse"}</h3>
         <div class="out">${esc(outcomeText(d))}</div>
@@ -699,8 +699,9 @@
           <dt>Utfall for innsender</dt><dd>${d.outcome === "pen" || d.outcome === "warn" ? "Protesten førte fram" : d.outcome === "rejected" ? "Protesten ble avvist" : "Protesten førte ikke fram"}${d.refund ? " (protesten gis tilbake)" : ""}</dd></dl>
         ${d.reason ? `<p class="reason">${esc(d.reason)}</p>` : ""}</div>` : "";
     const stew = S.canSteward ? `<div class="adminbar"><div class="lbl">Stewards</div>
-        ${p.status === "submitted" || p.status === "appealed" ? `<button class="btn sm" data-act="pStatus" data-v="review">Merk som under behandling</button>` : ""}
+        ${isOpen(p) ? `<button class="btn sm" data-act="pAssess">${myAssess(p) ? "Endre min vurdering" : "Behandle saken"}</button>` : ""}
         ${isOpen(p) ? `<button class="btn sm primary" data-act="pDecide">${d && p.status !== "appealed" ? "Endre avgjørelse" : "Avgjør sak"}</button>` : ""}
+        ${isOpen(p) ? `<p class="muted small" style="width:100%;margin:0">«Behandle saken»: hver steward legger inn sin vurdering. «Avgjør sak»: når stewardene som skal uttale seg, har gjort det. ${assessments(p).length ? assessments(p).length + (assessments(p).length === 1 ? " vurdering" : " vurderinger") + " så langt." : "Ingen vurderinger ennå."}</p>` : ""}
         ${p.status === "decided" ? `<button class="btn sm" data-act="pStatus" data-v="closed">Lukk sak</button>` : ""}
         ${isDone(p) ? `<button class="btn sm" data-act="pStatus" data-v="reopened">Gjenåpne</button>` : ""}
         ${S.canWrite ? (S.confirm === "delCase:" + p.id ? `<span class="confirm">Slette saken for godt? <button class="btn sm danger" data-act="delCase">Slett</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDelCase" title="For spam eller feil innsending">Slett sak</button>`) : ""}
@@ -731,9 +732,11 @@
         ${replyForm}
       </div><div>
         ${stew}
+        ${S.canSteward && S.assess && S.assess.id === p.id ? assessForm(p) : ""}
+        ${S.canSteward ? assessList(p) : ""}
         <div class="panel"><h3>Sakshistorikk</h3><ul class="hist">
           ${evs.map((e) => `<li><div class="when">${fmtDate(e.at)} · ${esc(authorLabel(e))}</div><b>${esc(kindName[e.kind] || e.kind)}</b>${e.private ? `<span class="priv">Bare stewards</span>` : ""}
-            ${e.kind === "draft" ? draftText(e) : e.text ? `<div class="muted evtext">${esc(e.text)}</div>` : ""}${safeUrl(e.video) ? `<div class="small"><a href="${esc(safeUrl(e.video))}" target="_blank" rel="noopener noreferrer nofollow">Video ↗</a></div>` : ""}
+            ${e.kind === "draft" || e.kind === "assess" ? draftText(e) : e.text ? `<div class="muted evtext">${esc(e.text)}</div>` : ""}${safeUrl(e.video) ? `<div class="small"><a href="${esc(safeUrl(e.video))}" target="_blank" rel="noopener noreferrer nofollow">Video ↗</a></div>` : ""}
             ${e.token ? `<div class="muted small">Protester: ${e.token > 0 ? "+" : ""}${e.token}</div>` : ""}</li>`).join("") || `<li class="muted">Ingen hendelser ennå.</li>`}
         </ul></div>
       </div></div>`;
@@ -785,7 +788,33 @@
   const draftData = (e) => { try { return JSON.parse(e.text); } catch (x) { return null; } };
   function draftText(e) {
     const j = draftData(e); if (!j) return "";
-    return `<div class="muted evtext">${esc(j.sum || "")}${j.d && j.d.note ? "\nNotat: " + esc(j.d.note) : ""}</div>`;
+    return `<div class="muted evtext">${esc(j.sum || "")}${j.d && j.d.note ? "\nNotat: " + esc(j.d.note) : ""}${j.comment ? "\n" + esc(j.comment) : ""}</div>`;
+  }
+  const SUG = { nfa: "Ingen videre handling", warn: "Advarsel", pen: "Straff", rejected: "Avvist (ugyldig protest)" };
+  /** Siste vurdering per steward siden siste avgjørelse, gjenåpning eller anke. */
+  function assessments(p) {
+    const by = new Map();
+    for (const e of S.pevents.filter((x) => x.protest_id === p.id)) {
+      if (["decision", "reopened", "appeal"].includes(e.kind)) by.clear();
+      else if (e.kind === "assess") { const j = draftData(e); if (j) by.set(e.user_id || e.id, { e, ...j }); }
+    }
+    return [...by.values()];
+  }
+  const myAssess = (p) => { const me = S.session && S.session.user && S.session.user.id; return assessments(p).find((a) => a.e.user_id === me) || null; };
+  function assessList(p) {
+    const list = assessments(p); if (!list.length) return "";
+    return `<div class="panel"><h3>Stewardenes vurderinger</h3><p class="muted small">Bare stewards ser dette.</p><ul class="hist">
+      ${list.map((a) => `<li><div class="when">${fmtDate(a.e.at)} · ${esc(staffName(a.e))}</div><b>${esc(SUG[a.sug] || a.sug || "")}${a.pen ? " · " + esc(a.pen) : ""}</b>
+        ${a.comment ? `<div class="muted evtext">${esc(a.comment)}</div>` : ""}</li>`).join("")}</ul></div>`;
+  }
+  function assessForm(p) {
+    const A = S.assess;
+    return `<form class="panel" data-form="assess"><h3>Min vurdering</h3>
+      <p class="muted small">Bare stewards ser vurderingene. Du kan endre din senere. Saken avgjøres med «Avgjør sak».</p>
+      <label class="fld"><span>Forslag til utfall</span><select id="asSug" required><option value="">Velg…</option>${Object.entries(SUG).map(([k, t]) => `<option value="${k}" ${A.sug === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="fld"><span>Forslag til straff (valgfritt)</span><input id="asPen" maxlength="200" value="${esc(A.pen || "")}" placeholder="F.eks. 5 sekunder, eller 3 poeng" /></label>
+      <label class="fld"><span>Vurdering</span><textarea id="asComment" maxlength="4000" style="font-family:var(--body);font-size:15px;min-height:90px" placeholder="Hva du ser i videoen, og hvorfor">${esc(A.comment || "")}</textarea></label>
+      <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="assessCancel">Avbryt</button><button class="btn primary" type="submit" ${S.busy ? "disabled" : ""}>Lagre vurdering</button></div></form>`;
   }
   /** Siste utkast etter siste publiserte avgjørelse eller gjenåpning, ellers null. */
   function latestDraft(p) {
@@ -824,6 +853,7 @@
       <h2>${p.status === "appealed" ? "Behandle anke i" : "Avgjør"} sak #${p.no}</h2>
       <p class="muted">R${p.round} ${esc(raceLabel(L, p.race))}${p.lap != null ? " · Runde " + p.lap : ""} · ${esc(by)} mot ${esc(ag)}${p.kind ? " · " + esc(p.kind) : ""}</p>
       ${dr ? `<div class="status prov"><b>Utkast</b><span>Lagret av ${esc(staffName(dr.e))}, ${fmtDate(dr.e.at, true)}. Ikke publisert ennå. Førere og publikum ser bare «Under behandling».</span></div>` : ""}
+      ${assessments(p).length ? assessList(p) : `<p class="callout">Ingen stewards har lagt inn vurdering ennå. Bruk «Behandle saken» først hvis flere skal uttale seg.</p>`}
       <form data-form="decide">
       <div class="fld"><span>Utfall</span><div class="seg radio">${radio("outcome", "nfa", "Ingen videre handling")}${radio("outcome", "warn", "Advarsel")}${radio("outcome", "pen", "Straff")}${radio("outcome", "rejected", "Avvist (ugyldig protest)")}</div></div>
       ${who ? `<div class="fld"><span>Hvem får ${D.outcome === "pen" ? "straffen" : "advarselen"}${whoIds.length > 1 ? " (kryss av, lik avgjørelse for alle som krysses av)" : ""}</span><div class="wholist">${whoList}</div>${addSel}</div>` : ""}
@@ -1291,6 +1321,8 @@
     pFilterDrv: (b) => { S.tab = "protests"; S.pv = { mode: "list", id: null, f: { rid: "", no: "", drv: b.dataset.name, st: "" } }; render(); window.scrollTo(0, 0); },
     reply: (b) => { S.reply = { id: S.pv.id, kind: b.dataset.v }; render(); const t = $("#rpText"); if (t) t.focus(); },
     replyCancel: () => { S.reply = null; render(); },
+    pAssess: () => { const p = (S.protests || []).find((x) => x.id === S.pv.id); if (!p) return; const m = myAssess(p); S.assess = { id: p.id, sug: m ? m.sug : "", pen: m ? m.pen : "", comment: m ? m.comment : "" }; render(); const f = $("#asSug"); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); },
+    assessCancel: () => { S.assess = null; render(); },
     decDraft: async () => {
       const L = league(), D = S.dec, p = (S.protests || []).find((x) => x.id === (D && D.id)); if (!p || !D) return;
       const who = D.outcome === "pen" || D.outcome === "warn";
@@ -1444,6 +1476,20 @@
       const ok = await write(() => DATA.protestReply(R.id, drv, R.kind, text, video), R.kind === "appeal" ? "Anken er sendt inn." : "Svaret er sendt til stewards.");
       S.busy = "";
       if (ok) { S.reply = null; S.quota = {}; await loadProtestData(L.id); }
+      render(); return;
+    }
+    if (f.dataset.form === "assess") {
+      const L = league(), p = (S.protests || []).find((x) => x.id === (S.assess && S.assess.id)); if (!p) return;
+      const sug = $("#asSug").value, pen = $("#asPen").value.trim(), comment = $("#asComment").value.trim();
+      if (!sug) return toast("Velg forslag til utfall.", "err");
+      S.busy = "assess"; render();
+      const ok = await write(async () => {
+        if (p.status === "submitted") await DATA.updateProtest(p.id, { status: "review" });
+        await DATA.addEvents([{ protest_id: p.id, league_id: L.id, kind: "assess", author: "Stewards", round: p.round, private: true,
+          text: JSON.stringify({ sum: (SUG[sug] || sug) + (pen ? " · " + pen : ""), sug, pen, comment, d: null }) }]);
+      }, "Vurderingen er lagret. Bare stewards ser den.");
+      S.busy = "";
+      if (ok) { S.assess = null; await loadProtestData(L.id); }
       render(); return;
     }
     if (f.dataset.form === "decide") {
