@@ -49,6 +49,7 @@ create table if not exists public.protests (
 );
 alter table public.protests add column if not exists by_num text not null default '';
 alter table public.protests add column if not exists against_num text not null default '';
+alter table public.protests add column if not exists against_more jsonb not null default '[]'::jsonb;  -- flere førere i samme protest: [{id, name}]
 create index if not exists protests_league_idx on public.protests(league_id);
 
 -- Sakshistorikk. private = bare stewards ser innholdet.
@@ -108,14 +109,16 @@ grant execute on function public.protest_quota(uuid, int, uuid) to anon, authent
 
 -- Alle skriveoperasjoner fra førere går gjennom funksjonene under, som sjekker frist,
 -- at førerne var med i løpet, video og antall protester.
+drop function if exists public.file_protest(uuid, int, text, uuid, text, uuid, text, text, int, text, text, text, text);
 create or replace function public.file_protest(
   p_league uuid, p_round int, p_race text, p_by uuid, p_by_num text, p_against uuid, p_against_num text,
-  p_kind text, p_lap int, p_replay text, p_place text, p_descr text, p_video text)
+  p_kind text, p_lap int, p_replay text, p_place text, p_descr text, p_video text, p_more uuid[] default '{}')
 returns int
 language plpgsql security definer set search_path = public
 as $$
 declare
   v_cfg jsonb; v_by text; v_ag text; v_rows jsonb; v_date date; v_end text; v_h int; v_no int; v_id uuid;
+  v_more jsonb := '[]'::jsonb; v_mid uuid; v_mname text;
 begin
   select config into v_cfg from public.leagues where id = p_league;
   if v_cfg is null then raise exception 'Fant ikke løpsserien.'; end if;
@@ -132,6 +135,16 @@ begin
     raise exception '% var ikke med i dette løpet.', v_by; end if;
   if not exists (select 1 from jsonb_array_elements(v_rows) r where lower(trim(r ->> 'name')) = lower(trim(v_ag))) then
     raise exception '% var ikke med i dette løpet.', v_ag; end if;
+  -- Flere førere i samme protest: lagres i against_more som [{id, name}]
+  foreach v_mid in array coalesce(p_more, '{}'::uuid[]) loop
+    if v_mid = p_against or v_mid = p_by or v_more @> jsonb_build_array(jsonb_build_object('id', v_mid)) then continue; end if;
+    select name into v_mname from public.drivers where id = v_mid and league_id = p_league;
+    if v_mname is null then raise exception 'Fant ikke en av førerne du protesterer mot.'; end if;
+    if not exists (select 1 from jsonb_array_elements(v_rows) r where lower(trim(r ->> 'name')) = lower(trim(v_mname))) then
+      raise exception '% var ikke med i dette løpet.', v_mname; end if;
+    v_more := v_more || jsonb_build_array(jsonb_build_object('id', v_mid, 'name', v_mname));
+  end loop;
+  if jsonb_array_length(v_more) > 20 then raise exception 'For mange førere i én protest.'; end if;
   v_date := nullif(v_cfg -> 'rounds' -> (p_round - 1) ->> 'date', '')::date;
   v_end := nullif(v_cfg -> 'rounds' -> (p_round - 1) ->> 'end', '');
   v_h := coalesce(nullif(v_cfg -> 'protests' ->> 'deadlineH', '')::int, 48);
@@ -149,9 +162,9 @@ begin
   perform pg_advisory_xact_lock(hashtext(p_league::text));
   select coalesce(max(no), 0) + 1 into v_no from public.protests where league_id = p_league;
   insert into public.protests (league_id, no, round, race, by_driver, against_driver, by_name, against_name, by_num, against_num,
-                               kind, lap, replay, place, descr, video)
+                               against_more, kind, lap, replay, place, descr, video)
   values (p_league, v_no, p_round, p_race, p_by, p_against, v_by, v_ag, left(coalesce(p_by_num, ''), 10), left(coalesce(p_against_num, ''), 10),
-          left(coalesce(p_kind, ''), 80), p_lap, left(coalesce(p_replay, ''), 20), left(coalesce(p_place, ''), 80),
+          v_more, left(coalesce(p_kind, ''), 80), p_lap, left(coalesce(p_replay, ''), 20), left(coalesce(p_place, ''), 80),
           left(p_descr, 4000), left(coalesce(trim(p_video), ''), 500))
   returning id into v_id;
   insert into public.protest_events (protest_id, league_id, kind, author, by_driver, round, token, text, video)
@@ -159,7 +172,7 @@ begin
   return v_no;
 end;
 $$;
-grant execute on function public.file_protest(uuid, int, text, uuid, text, uuid, text, text, int, text, text, text, text) to anon, authenticated;
+grant execute on function public.file_protest(uuid, int, text, uuid, text, uuid, text, text, int, text, text, text, text, uuid[]) to anon, authenticated;
 
 -- Svar eller nytt bevis før avgjørelsen (gratis, bare stewards ser det),
 -- eller anke etter avgjørelsen (koster én protest, vises i sakshistorikken).
@@ -172,7 +185,8 @@ declare p public.protests; v_name text;
 begin
   select * into p from public.protests where id = p_protest;
   if p.id is null then raise exception 'Fant ikke saken.'; end if;
-  if p_driver is null or p_driver not in (p.by_driver, p.against_driver) then
+  if p_driver is null or not (p_driver = p.by_driver or p_driver = p.against_driver
+                              or p.against_more @> jsonb_build_array(jsonb_build_object('id', p_driver))) then
     raise exception 'Bare førerne i saken kan svare eller anke.'; end if;
   if coalesce(trim(p_text), '') = '' then raise exception 'Skriv en tekst.'; end if;
   select name into v_name from public.drivers where id = p_driver;

@@ -28,6 +28,7 @@ siste først når noen eksporterer.
 | `supabase/schema.sql` | Tabeller, tilgangsregler (RLS) og sanntid |
 | `supabase/protester.sql` | Protestsystemet alene (samme innhold som nederst i `schema.sql`), for eksisterende prosjekt |
 | `supabase/passord.sql` | `admin_set_password()`: arrangør setter passord på en konto (samme innhold som nederst i `schema.sql`) |
+| `supabase/flere-forere.sql` | Protest mot flere førere: kolonnen `protests.against_more` og nye `file_protest`/`protest_reply` (samme innhold som i `schema.sql`) |
 
 Innlogging: `onAuthStateChange` må registreres rett etter `createClient`, ellers går `PASSWORD_RECOVERY`
 fra «Glemt passord?»-lenken tapt. Arrangører lager kontoer for andre med en egen klient
@@ -48,6 +49,10 @@ Protester: `protests` (sak per liga med løpende `no`, `decision` jsonb), `prote
 video og antall protester (`protest_quota`). Stewards skriver direkte i `protests`/`protest_events`.
 Oppsettet ligger i `leagues.config.protests` (`CORE.protestDefaults`), også reglene stewards velger i
 avgjørelsen (`rules`; `CORE.protestRules` legger alltid til «99 Annet» med fritekst). `#protest` i adressen åpner skjemaet.
+En protest kan gjelde flere førere: `against_driver` + `against_more` (jsonb `[{id, name}]`, param `p_more` i `file_protest`).
+Avgjørelsen er lik for alle, men stewards krysser av hvem den gjelder: `decision.drivers` `[{id, name}]` (eldre saker har bare
+`decision.driver`; les med `CORE.decisionDrivers`). Innloggede stewards kan sende inn som «Race Control» eller «Stewards»
+(`by_driver` null, `by_name` = navnet), skrevet rett i tabellen med `DATA.stewardProtest`, uten kvote og frist.
 Endringer i skjemaet må kjøres manuelt i Supabase SQL Editor og legges inn i `supabase/schema.sql`.
 Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, i koden.
 

@@ -100,8 +100,26 @@ const DATA = (() => {
   async function fileProtest(lid, f) {
     const { data, error } = await sb.rpc("file_protest", { p_league: lid, p_round: f.round, p_race: f.race, p_by: f.by, p_by_num: f.byNum || "",
       p_against: f.against, p_against_num: f.againstNum || "", p_kind: f.kind, p_lap: f.lap, p_replay: f.replay, p_place: f.place || "",
-      p_descr: f.descr, p_video: f.video });
+      p_descr: f.descr, p_video: f.video, ...(f.more && f.more.length ? { p_more: f.more } : {}) });
     err(error); onWrite("protests"); return data;
+  }
+  /** Protest fra Race Control / Stewards (innlogget steward): skrives rett i tabellen, uten kvote og frist. */
+  async function stewardProtest(lid, f) {
+    for (let i = 0; i < 3; i++) {
+      const { data: last, error: e1 } = await sb.from("protests").select("no").eq("league_id", lid).order("no", { ascending: false }).limit(1);
+      err(e1);
+      const no = ((last && last[0] && last[0].no) || 0) + 1;
+      const row = { league_id: lid, no, round: f.round, race: f.race, by_driver: null, by_name: f.by, by_num: "", against_driver: f.against,
+        against_name: f.againstName || "", against_num: f.againstNum || "", kind: f.kind || "", lap: f.lap, replay: f.replay || "", place: "",
+        descr: f.descr, video: f.video || "" };
+      if (f.more && f.more.length) row.against_more = f.more;
+      const { data, error } = await sb.from("protests").insert(row).select("id").single();
+      if (error && error.code === "23505") continue; // saksnummeret ble tatt i mellomtiden
+      err(error);
+      await addEvents([{ protest_id: data.id, league_id: lid, kind: "submitted", author: f.by, round: f.round, text: f.descr, video: f.video || "" }]);
+      return no;
+    }
+    throw new Error("Fikk ikke laget saksnummer. Prøv igjen.");
   }
   async function protestReply(pid, driverId, kind, text, video) {
     const { error } = await sb.rpc("protest_reply", { p_protest: pid, p_driver: driverId, p_kind: kind, p_text: text, p_video: video || "" }); err(error); onWrite("protests");
@@ -161,5 +179,5 @@ const DATA = (() => {
 
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
   return { init, db, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
-           loadProtests, loadEvents, isSteward, quota, fileProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, sendReset, setPassword, createAccount, accounts };
+           loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, sendReset, setPassword, createAccount, accounts };
 })();

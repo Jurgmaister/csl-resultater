@@ -291,7 +291,7 @@
     const pOn = protestsOn(L);
     const open = pOn ? S.protests.filter(isOpen) : [];
     const decided = pOn ? S.protests.filter((p) => isDone(p) && p.decision && ["pen", "warn"].includes(p.decision.outcome)) : [];
-    const penCount = (key) => decided.filter((p) => CORE.norm(decDriverName(p)) === key);
+    const penCount = (key) => decided.filter((p) => decDrivers(p).some((w) => CORE.norm(w.name) === key));
     const cbOn = m.st.bonus.on;
     const carCell = (r) => {
       const c = r.car; if (!c) return "";
@@ -306,7 +306,7 @@
         <td class="pos">${r.pos}</td><td class="name">${esc(r.name)}</td>${divCol ? `<td class="num"><span class="div d${r.div || 1}">${r.div || 1}</span></td>` : ""}
         ${keys.map((k) => { const c = r.cells[k.id]; if (!c) return `<td class="num"></td>`;
           const pp = c.pp || [];
-          const op = open.filter((p) => p.round + "" === k.round + "" && p.race === k.race && CORE.norm(driverName(p.against_driver, p.against_name)) === r.key);
+          const op = open.filter((p) => p.round + "" === k.round + "" && p.race === k.race && isAccused(p, r.key));
           const cls = [c.dq ? "dsq" : c.rank <= 3 ? "p" + c.rank : "", c.dropped ? "drop" : "", pp.length ? "cellmark" : "", op.length ? "cellopen" : ""].join(" ");
           const tip = [c.dq ? "Diskvalifisert" : c.rank ? c.rank + ". plass" : "", ...pp.map((x) => penShort(x) + " · Sak #" + x.case), ...op.map((p) => "Protest til behandling · Sak #" + p.no)].filter(Boolean).join("\n");
           const inner = c.dq ? "DSQ" : fmtPts(c.pts);
@@ -420,7 +420,7 @@
       const rk = mode === "d2" ? r.d2pos : r.cpos;
       const pts = mode === "d2" ? r.d2pts ?? 0 : r.pts;
       const mv = r.origPos && r.origPos !== r.pos && !r.dq ? (r.pos < r.origPos ? `<span class="mv up" title="Opp ${r.origPos - r.pos} plass(er) etter straff">▲${r.origPos - r.pos}</span>` : `<span class="mv dn" title="Ned ${r.pos - r.origPos} plass(er) etter straff">▼${r.pos - r.origPos}</span>`) : "";
-      const op = open.filter((p) => CORE.norm(driverName(p.against_driver, p.against_name)) === r.key).map((p) => `<button class="openpill" data-act="openCase" data-no="${p.no}" title="Protest til behandling mot føreren">Protest #${p.no}</button>`).join("");
+      const op = open.filter((p) => isAccused(p, r.key)).map((p) => `<button class="openpill" data-act="openCase" data-no="${p.no}" title="Protest til behandling mot føreren">Protest #${p.no}</button>`).join("");
       return `<tr class="${r.dq ? "isdq" : ""} ${r.pp && r.pp.length ? "hadpen" : ""}"><td class="pos ${!r.dq && rk <= 3 ? "p" + rk : ""}">${pos}</td>
         ${mode === "d2" ? `<td class="num muted">${r.dq ? "" : r.cpos}</td>` : ""}
         <td class="num">${esc(r.num)}</td><td class="name">${esc(r.name)}${mv}${op}</td>
@@ -435,9 +435,9 @@
       ? `<div class="status prov"><b>Foreløpig resultat</b><span>${open.length ? `${open.length === 1 ? "1 protest er" : open.length + " protester er"} til behandling i dette løpet: ${open.map((p) => caseLink(p.no, "Sak #" + p.no)).join(", ")}. Plasseringer og poeng kan endres.` : "Protestfristen er ikke ute ennå."}</span>${dl ? `<span class="grow muted small">Protestfrist: ${fmtDate(dl, true)}</span>` : ""}</div>` : "";
     const raceCases = pOn ? S.protests.filter((p) => isDone(p) && p.decision && ["pen", "warn"].includes(p.decision.outcome) && "r" + p.round + "-" + p.race === res.id) : [];
     const penList = raceCases.length ? `<section class="panel" style="margin-top:14px"><h3>Straffer i dette løpet</h3><div class="tablewrap"><table class="grid pentab"><thead><tr><th>Sak</th><th>Fører</th><th>Hendelse</th><th>Straff</th><th>Effekt</th></tr></thead><tbody>
-      ${raceCases.map((p) => { const r = m.rows.find((x) => x.key === CORE.norm(decDriverName(p)));
+      ${raceCases.flatMap((p) => (decDrivers(p).length ? decDrivers(p) : [{ name: "" }]).map((w) => [p, w])).map(([p, w]) => { const r = m.rows.find((x) => x.key === CORE.norm(w.name));
         const eff = p.decision.outcome !== "pen" ? "Ingen endring" : !p.decision.apply ? "Ikke lagt inn i resultatet" : r ? (r.dq ? "Diskvalifisert, 0 poeng" : (r.origPos && r.origPos !== r.pos ? `${r.origPos}. → ${r.pos}. plass · ` : "") + fmtPts(r.pts) + " poeng") : "";
-        return `<tr><td>${caseLink(p.no, "#" + p.no)}</td><td class="name">${esc(decDriverName(p))}</td><td class="muted">${p.lap ? "Runde " + p.lap + " · " : ""}${esc(p.kind || "")}</td><td>${outcomePill(p.decision)}</td><td class="muted">${esc(eff)}</td></tr>`; }).join("")}
+        return `<tr><td>${caseLink(p.no, "#" + p.no)}</td><td class="name">${esc(w.name)}</td><td class="muted">${p.lap ? "Runde " + p.lap + " · " : ""}${esc(p.kind || "")}</td><td>${outcomePill(p.decision)}</td><td class="muted">${esc(eff)}</td></tr>`; }).join("")}
       </tbody></table></div></section>` : "";
     return head + picker + banner + `<div class="bar">${ctrl}<span class="muted small">${m.rows.length} førere · ${n2} i ${esc(d2n)}${nDq ? " · " + nDq + " DSQ" : ""}</span></div>
       <div class="tablewrap"><table class="grid res"><thead><tr>
@@ -464,7 +464,16 @@
   const driverById = (id) => S.drivers.find((d) => d.id === id) || null;
   const driverName = (id, fallback) => { const d = id && driverById(id); return d ? d.name : fallback || ""; };
   const driverNum = (id) => { const d = id && driverById(id); return d && d.num ? d.num : ""; };
-  const decDriverName = (p) => driverName(p.decision && p.decision.driver, p.decision && p.decision.driverName);
+  const decDrivers = (p) => CORE.decisionDrivers(p.decision).map((w) => ({ id: w.id, name: driverName(w.id, w.name) }));
+  const decDriverName = (p) => decDrivers(p).map((w) => w.name).join(", ");
+  /** Førerne det protesteres mot: against_driver + against_more (flere førere i samme protest). */
+  const accused = (p) => [{ id: p.against_driver, name: driverName(p.against_driver, p.against_name), num: p.against_num || driverNum(p.against_driver) }]
+    .concat((p.against_more || []).map((x) => ({ id: x.id, name: driverName(x.id, x.name), num: driverNum(x.id) })));
+  const accusedText = (p) => accused(p).map((a) => a.name).join(", ");
+  const isAccused = (p, key) => accused(p).some((a) => CORE.norm(a.name) === key);
+  const agHtml = (p) => accused(p).map((a) => `<div class="drvn">${a.num ? `<span class="n">#${esc(a.num)}</span>` : ""}${esc(a.name)}</div>`).join("");
+  /** Faste innsendere for innloggede stewards (ingen kvote eller frist). */
+  const RC = ["Race Control", "Stewards"];
   function pensByRid() { return Array.isArray(S.protests) ? CORE.protestPens(S.protests, (id) => driverName(id, "")) : {}; }
   const caseLink = (no, label) => `<button class="caselink" data-act="openCase" data-no="${no}">${esc(label || "#" + no)}</button>`;
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "");
@@ -578,7 +587,7 @@
       : `<div><div class="lbl">Avgjørelse</div>${statusBadge(p)}${d ? `<div class="dec">${esc(d.outcome === "pen" ? decPens(d).map(penShort).join(" ") + " · " + decDriverName(p) : d.outcome === "warn" ? "Advarsel · " + decDriverName(p) : d.outcome === "nfa" ? "Racinghendelse" : "")}</div>` : ""}</div>`;
     return `<div class="case ${isOpen(p) ? "open" : ""}"><span class="no">Sak #${p.no}</span>
       <div><div class="lbl">Sendt inn av</div><div class="drvn">${nb ? `<span class="n">#${esc(nb)}</span>` : ""}${esc(by)}</div></div>
-      <div><div class="lbl">Mot</div><div class="drvn">${na ? `<span class="n">#${esc(na)}</span>` : ""}${esc(ag)}</div></div>
+      <div><div class="lbl">Mot</div>${agHtml(p)}</div>
       <div><div class="lbl">Hendelse</div><div>R${p.round} ${esc(raceLabel(L, p.race))}${p.lap ? " · Runde " + p.lap : ""}</div><div class="muted small">${esc(p.kind || "")}</div></div>
       ${right}
       <div class="act"><button class="btn" data-act="openCase" data-no="${p.no}">Se detaljer</button></div></div>`;
@@ -590,10 +599,10 @@
     let list = S.protests.slice();
     if (f.rid) list = list.filter((p) => "r" + p.round + "-" + p.race === f.rid);
     if (f.no) list = list.filter((p) => String(p.no) === String(f.no).replace("#", "").trim());
-    if (f.drv) list = list.filter((p) => [driverName(p.by_driver, p.by_name), driverName(p.against_driver, p.against_name)].some((n) => CORE.norm(n) === CORE.norm(f.drv)));
+    if (f.drv) list = list.filter((p) => [driverName(p.by_driver, p.by_name), ...accused(p).map((a) => a.name)].some((n) => CORE.norm(n) === CORE.norm(f.drv)));
     if (f.st === "open") list = list.filter(isOpen); else if (f.st === "done") list = list.filter((p) => !isOpen(p));
     const open = list.filter(isOpen).sort((a, b) => b.no - a.no), done = list.filter((p) => !isOpen(p)).sort((a, b) => b.no - a.no);
-    const names = [...new Set(S.protests.flatMap((p) => [driverName(p.by_driver, p.by_name), driverName(p.against_driver, p.against_name)]))].filter(Boolean).sort((a, b) => a.localeCompare(b, "nb"));
+    const names = [...new Set(S.protests.flatMap((p) => [driverName(p.by_driver, p.by_name), ...accused(p).map((a) => a.name)]))].filter(Boolean).sort((a, b) => a.localeCompare(b, "nb"));
     // frist for siste runde med resultat
     let info = "";
     const last = keys[keys.length - 1];
@@ -621,7 +630,7 @@
   function viewProtestForm(L) {
     const open = S.leagues.filter((l) => protestCfg(l).enabled);
     if (!open.length) { S.pv.mode = "list"; return viewProtestList(L); }
-    if (!S.pf) S.pf = { chosen: open.length === 1 && open[0].id === L.id, rid: "", by: "", byNum: "", against: "", againstNum: "", kind: "", lap: "", replay: "", descr: "", video: "" };
+    if (!S.pf) S.pf = { chosen: open.length === 1 && open[0].id === L.id, rid: "", by: "", byNum: "", against: "", againstNum: "", kind: "", lap: "", replay: "", descr: "", video: "", multi: false, ags: [] };
     const F = S.pf, cfg = protestCfg(L);
     const sel = (v, cur) => (String(v) === String(cur) ? "selected" : "");
     const leagueSel = `<label class="fld s4"><span>Løpsserie</span><select id="pfLeague" data-chg="pform.league" required class="${F.chosen ? "" : "attn"}">
@@ -635,24 +644,28 @@
     if (!F.kind) F.kind = cfg.kinds[0] || "";
     const k = keys.find((x) => x.id === F.rid);
     const drv = k ? raceDrivers(k.id) : [];
-    if (F.by && !drv.find((d) => d.id === F.by)) F.by = "";
+    const isRC = S.canSteward && RC.includes(F.by);
+    if (F.by && !isRC && !drv.find((d) => d.id === F.by)) F.by = "";
+    F.ags = (F.ags || []).filter((id) => id !== F.by && drv.find((d) => d.id === id));
     if (F.against && !drv.find((d) => d.id === F.against)) F.against = "";
-    if (k && F.by) needQuota(L, k.round, F.by);
-    const q = k && F.by ? S.quota[quotaKey(k.round, F.by)] : null;
+    if (k && F.by && !isRC) needQuota(L, k.round, F.by);
+    const q = k && F.by && !isRC ? S.quota[quotaKey(k.round, F.by)] : null;
     const dl = k ? CORE.protestDeadline(L, k.round) : null;
-    const late = dl && Date.now() > dl;
+    const late = !isRC && dl && Date.now() > dl;
     const opt = (d, cur, skip) => (d.id === skip ? "" : `<option value="${esc(d.id)}" ${sel(d.id, cur)}>${d.num ? "#" + esc(d.num) + " " : ""}${esc(d.name)}</option>`);
     return head + `<form data-form="protest" class="formgrid">
         ${leagueSel}
         <label class="fld s4"><span>Løp</span><select id="pfRid" data-chg="pform.rid" required>${keys.length ? keys.map((x) => `<option value="${x.id}" ${sel(x.id, F.rid)}>${esc(x.name)}</option>`).join("") : `<option value="">Ingen løp med resultat ennå</option>`}</select></label>
-        <label class="fld s4"><span>Din fører</span><select id="pfBy" data-chg="pform.by" required><option value="">Velg deg selv…</option>${drv.map((d) => opt(d, F.by)).join("")}</select></label>
-        <label class="fld s4"><span>Protest mot</span><select id="pfAgainst" data-chg="pform.against" required><option value="">Velg fører…</option>${drv.map((d) => opt(d, F.against, F.by)).join("")}</select></label>
+        <label class="fld s4"><span>Din fører</span><select id="pfBy" data-chg="pform.by" required><option value="">Velg deg selv…</option>${S.canSteward ? `<optgroup label="Race Control og stewards">${RC.map((x) => `<option value="${x}" ${sel(x, F.by)}>${x}</option>`).join("")}</optgroup><optgroup label="Førere">` : ""}${drv.map((d) => opt(d, F.by)).join("")}${S.canSteward ? "</optgroup>" : ""}</select></label>
+        <label class="chk s4"><input type="checkbox" data-chg="pform.multi" ${F.multi ? "checked" : ""} /> Gjelder protesten flere førere?</label>
+        ${F.multi ? `<div class="fld s4"><span>Protest mot (kryss av alle det gjelder)</span><div class="wholist">${drv.filter((d) => d.id !== F.by).map((d) => `<label class="chk"><input type="checkbox" data-chg="pform.ag" data-id="${esc(d.id)}" ${F.ags.includes(d.id) ? "checked" : ""} /> ${d.num ? "#" + esc(d.num) + " " : ""}${esc(d.name)}</label>`).join("")}</div><span class="hint">${F.ags.length} valgt. Stewards avgjør saken samlet og velger hvem som eventuelt får straff.</span></div>`
+          : `<label class="fld s4"><span>Protest mot</span><select id="pfAgainst" data-chg="pform.against" required><option value="">Velg fører…</option>${drv.map((d) => opt(d, F.against, F.by)).join("")}</select></label>`}
         <label class="fld s4"><span>Hendelsestype</span><select id="pfKind" data-chg="pform.kind">${cfg.kinds.map((x) => `<option ${sel(x, F.kind)}>${esc(x)}</option>`).join("")}</select></label>
-        <label class="fld s2"><span>Ditt bilnummer</span><input id="pfByNum" data-chg="pform.byNum" value="${esc(F.byNum)}" inputmode="numeric" maxlength="10" /></label>
-        <label class="fld s2"><span>Protestert bilnummer</span><input id="pfAgainstNum" data-chg="pform.againstNum" value="${esc(F.againstNum)}" inputmode="numeric" maxlength="10" /></label>
+        ${isRC ? "" : `<label class="fld s2"><span>Ditt bilnummer</span><input id="pfByNum" data-chg="pform.byNum" value="${esc(F.byNum)}" inputmode="numeric" maxlength="10" /></label>`}
+        ${F.multi ? "" : `<label class="fld s2"><span>Protestert bilnummer</span><input id="pfAgainstNum" data-chg="pform.againstNum" value="${esc(F.againstNum)}" inputmode="numeric" maxlength="10" /></label>`}
         <label class="fld s2"><span>Runde</span><input id="pfLap" data-chg="pform.lap" type="number" min="0" max="999" inputmode="numeric" value="${esc(F.lap)}" required /></label>
         <label class="fld s2"><span>Replay-tid</span><input id="pfReplay" data-chg="pform.replay" class="mono" value="${esc(F.replay)}" placeholder="mm:ss" maxlength="20" required /></label>
-        <div class="s4 quota"><span>Protester igjen i runden: <b>${!F.by ? "velg fører" : q == null ? "…" : q + " av " + cfg.perRound}</b></span><span>Runde og replay-tid finner du i iRacing-replayen (klokken nederst).</span></div>
+        <div class="s4 quota"><span>Protester igjen i runden: <b>${isRC ? "ingen grense eller frist for " + esc(F.by) : !F.by ? "velg fører" : q == null ? "…" : q + " av " + cfg.perRound}</b></span><span>Runde og replay-tid finner du i iRacing-replayen (klokken nederst).</span></div>
         <label class="fld s4"><span>Beskrivelse</span><textarea id="pfDescr" data-chg="pform.descr" maxlength="4000" required placeholder="Kort og saklig: hva skjedde, og hvem gjorde hva?">${esc(F.descr)}</textarea></label>
         <label class="fld s4"><span>Video${cfg.video === "req" ? "" : " (valgfritt)"}</span><input id="pfVideo" data-chg="pform.video" type="url" value="${esc(F.video)}" placeholder="https://youtu.be/…" ${cfg.video === "req" ? "required" : ""} maxlength="500" />
           <span class="hint">Lenke til en video som kan spilles av (YouTube, Streamable, Google Drive), ikke en iRacing-replayfil. Sett delingen til «alle med lenken».<br><b>YouTube: lim inn lenken med tidsstempel</b>, så starter videoen der hendelsen skjer. Sett videoen på pause der hendelsen begynner, høyreklikk og velg «Kopier videonettadressen ved gjeldende tidspunkt», eller trykk Del og kryss av for «Start ved». Lenken ender da med for eksempel <code>?t=754</code>.</span></label>
@@ -690,9 +703,9 @@
         ${S.canWrite ? (S.confirm === "delCase:" + p.id ? `<span class="confirm">Slette saken for godt? <button class="btn sm danger" data-act="delCase">Slett</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDelCase" title="For spam eller feil innsending">Slett sak</button>`) : ""}
         ${isDone(p) && d && d.outcome === "pen" && d.apply ? `<p class="muted small" style="width:100%;margin:0">Gjenåpner du saken, tas straffen ut av resultatet til saken er avgjort på nytt.</p>` : ""}</div>` : "";
     const replyForm = R ? `<form class="panel" data-form="reply"><h3>${R.kind === "appeal" ? "Anke avgjørelsen" : "Legg til svar eller bevis"}</h3>
-        <p class="muted small">${R.kind === "appeal" ? `En anke koster én protest${R.driver ? ` (${esc(driverName(R.driver))} har ${rq == null ? "…" : rq} igjen i runden)` : ""}, og gis tilbake hvis den fører fram. Anken vises i sakshistorikken.` : "Gratis. Bare stewards ser svaret."} Bare de to førerne i saken kan svare eller anke.</p>
+        <p class="muted small">${R.kind === "appeal" ? `En anke koster én protest${R.driver ? ` (${esc(driverName(R.driver))} har ${rq == null ? "…" : rq} igjen i runden)` : ""}, og gis tilbake hvis den fører fram. Anken vises i sakshistorikken.` : "Gratis. Bare stewards ser svaret."} Bare førerne i saken kan svare eller anke.</p>
         <label class="fld"><span>Hvem er du?</span><select id="rpDriver" data-chg="reply.driver" required><option value="">Velg…</option>
-          ${[[p.by_driver, by], [p.against_driver, ag]].filter((x) => x[0]).map(([id, n]) => `<option value="${esc(id)}" ${R.driver === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+          ${[[p.by_driver, by], ...accused(p).map((a) => [a.id, a.name])].filter((x) => x[0]).map(([id, n]) => `<option value="${esc(id)}" ${R.driver === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         <label class="fld"><span>Tekst</span><textarea id="rpText" required maxlength="4000" style="font-family:var(--body);font-size:15px;min-height:100px">${esc(R.text || "")}</textarea></label>
         <label class="fld"><span>Video (valgfritt)</span><input id="rpVideo" type="url" maxlength="500" placeholder="Lenke til YouTube, Streamable e.l." value="${esc(R.video || "")}" /></label>
         <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="replyCancel">Avbryt</button><button class="btn primary" type="submit" ${S.busy === "reply" || (R.kind === "appeal" && rq === 0) ? "disabled" : ""}>${R.kind === "appeal" ? "Send anke" : "Send"}</button></div></form>` : "";
@@ -702,7 +715,7 @@
         <div class="panel"><div class="vs">
           <div><div class="lbl">Sendt inn av</div><div class="drvn">${nb ? `<span class="n">#${esc(nb)}</span>` : ""}${esc(by)}</div></div>
           <div class="mid">MOT</div>
-          <div><div class="lbl">Protest mot</div><div class="drvn">${na ? `<span class="n">#${esc(na)}</span>` : ""}${esc(ag)}</div></div></div>
+          <div><div class="lbl">Protest mot</div>${agHtml(p)}</div></div>
           <h3>Hendelse</h3>
           <p class="meta">R${p.round} ${esc(trackOf(L, p.round))} · ${esc(raceLabel(L, p.race))}${p.lap != null ? " · Runde " + p.lap : ""}${p.replay ? " · Replay " + esc(p.replay) : ""}${p.place ? " · " + esc(p.place) : ""}</p>
           ${p.kind ? `<p><span class="badge">${esc(p.kind)}</span></p>` : ""}
@@ -729,10 +742,8 @@
     const base = pensByRid();
     Object.keys(base).forEach((k) => (base[k] = base[k].filter((x) => x.case !== p.no)));
     const next = JSON.parse(JSON.stringify(base));
-    const name = driverName(D.driver, "");
-    if (D.outcome === "pen" && D.apply && name) {
-      formPens(D).forEach((x) => (next[res.id] = next[res.id] || []).push({ key: CORE.norm(name), t: x.t, v: x.v, case: p.no }));
-    }
+    const keys = D.drivers.map((id) => CORE.norm(driverName(id, ""))).filter(Boolean);
+    if (D.outcome === "pen" && D.apply) keys.forEach((key) => formPens(D).forEach((x) => (next[res.id] = next[res.id] || []).push({ key, t: x.t, v: x.v, case: p.no })));
     const dm = driverMap();
     const a = CORE.computeRace(res, L, dm, base[res.id]), b = CORE.computeRace(res, L, dm, next[res.id]);
     const sa = CORE.computeStandings(L, S.results, S.drivers, "all", base), sb2 = CORE.computeStandings(L, S.results, S.drivers, "all", next);
@@ -741,7 +752,7 @@
     const pl = (r) => (r.dq ? "DSQ" : r.cpos + ".");
     return `<table class="eff"><tr><th></th><th>Plass i løpet</th><th>Poeng i løpet</th><th>Standings</th></tr>
       ${changed.slice(0, 8).map((r) => { const o = a.find((x) => x.key === r.key); const s0 = sa.rows.find((x) => x.key === r.key), s1 = sb2.rows.find((x) => x.key === r.key);
-        return `<tr><td>${r.key === CORE.norm(name) ? "<b>" + esc(r.name) + "</b>" : esc(r.name)}</td><td>${pl(o)} → <b>${pl(r)}</b></td><td>${fmtPts(o.pts)} → <b>${fmtPts(r.pts)}</b></td>
+        return `<tr><td>${keys.includes(r.key) ? "<b>" + esc(r.name) + "</b>" : esc(r.name)}</td><td>${pl(o)} → <b>${pl(r)}</b></td><td>${fmtPts(o.pts)} → <b>${fmtPts(r.pts)}</b></td>
           <td>${s0 && s1 ? `${fmtPts(s0.total)} → <b>${fmtPts(s1.total)} p</b> (${s0.pos !== s1.pos ? s0.pos + ". → " : ""}${s1.pos}.)` : ""}</td></tr>`; }).join("")}</table>
       ${changed.length > 8 ? `<p class="muted small">… og ${changed.length - 8} til.</p>` : ""}`;
   }
@@ -760,11 +771,12 @@
     return CORE.RULE_OTHER + (o ? ": " + o : "");
   }
   function viewDecide(L, p) {
-    const by = driverName(p.by_driver, p.by_name), ag = driverName(p.against_driver, p.against_name);
+    const by = driverName(p.by_driver, p.by_name), ag = accusedText(p);
     if (!S.dec || S.dec.id !== p.id) {
       const d = p.decision || {};
       const ps = decPens(d), f = (t) => ps.find((x) => x.t === t);
-      S.dec = { id: p.id, outcome: d.outcome || "pen", driver: d.driver || p.against_driver || "",
+      const had = CORE.decisionDrivers(d).map((w) => w.id).filter(Boolean);
+      S.dec = { id: p.id, outcome: d.outcome || "pen", drivers: had.length ? had : accused(p).length === 1 && p.against_driver ? [p.against_driver] : [],
         pts: ps.length ? !!f("pts") : true, ptsV: f("pts") ? f("pts").v : 5, time: !!f("time"), timeV: f("time") ? f("time").v : 5, dsq: !!f("DSQ"),
         ...ruleInit(L, d.rule), reason: d.reason || "", apply: d.apply !== false, refund: d.refund != null ? d.refund : true };
     }
@@ -772,8 +784,11 @@
     const penBtn = (f, label) => `<button type="button" class="${D[f] ? "on" : ""}" data-act="decPen" data-v="${f}" aria-pressed="${D[f] ? "true" : "false"}">${D[f] ? "✓ " : ""}${label}</button>`;
     const radio = (field, v, label) => `<button type="button" class="${D[field] === v ? "on" : ""}" data-act="decSet" data-f="${field}" data-v="${v}">${label}</button>`;
     const inRes = new Set(((S.results["r" + p.round + "-" + p.race] || {}).rows || []).map((r) => CORE.norm(r.name)));
-    const drvOpts = S.drivers.filter((d) => inRes.has(CORE.norm(d.name)) || d.id === D.driver).sort((a, b) => a.name.localeCompare(b.name, "nb"))
-      .map((d) => `<option value="${esc(d.id)}" ${d.id === D.driver ? "selected" : ""}>${d.num ? "#" + esc(d.num) + " " : ""}${esc(d.name)}</option>`).join("");
+    const accIds = accused(p).map((a) => a.id).filter(Boolean);
+    const whoIds = [...new Set(accIds.concat(D.drivers))];
+    const others = S.drivers.filter((d) => inRes.has(CORE.norm(d.name)) && !whoIds.includes(d.id)).sort((a, b) => a.name.localeCompare(b.name, "nb"));
+    const whoList = whoIds.map((id) => `<label class="chk"><input type="checkbox" data-chg="dec.who" data-id="${esc(id)}" ${D.drivers.includes(id) ? "checked" : ""} /> ${driverNum(id) ? "#" + esc(driverNum(id)) + " " : ""}${esc(driverName(id, ""))}${accIds.includes(id) ? "" : ` <span class="muted small">(ikke med i protesten)</span>`}</label>`).join("");
+    const addSel = `<select data-chg="dec.add" aria-label="Legg til fører"><option value="">+ Legg til annen fører fra løpet…</option>${others.map((d) => `<option value="${esc(d.id)}">${d.num ? "#" + esc(d.num) + " " : ""}${esc(d.name)}</option>`).join("")}</select>`;
     const target = p.status === "appealed" ? driverName(p.appeal_by, "den som anket") : by;
     const who = D.outcome === "pen" || D.outcome === "warn";
     return `<section class="panel" style="max-width:780px">
@@ -782,7 +797,7 @@
       <p class="muted">R${p.round} ${esc(raceLabel(L, p.race))}${p.lap != null ? " · Runde " + p.lap : ""} · ${esc(by)} mot ${esc(ag)}${p.kind ? " · " + esc(p.kind) : ""}</p>
       <form data-form="decide">
       <div class="fld"><span>Utfall</span><div class="seg radio">${radio("outcome", "nfa", "Ingen videre handling")}${radio("outcome", "warn", "Advarsel")}${radio("outcome", "pen", "Straff")}${radio("outcome", "rejected", "Avvist (ugyldig protest)")}</div></div>
-      ${D.outcome === "pen" || D.outcome === "warn" ? `<label class="fld"><span>Hvem får ${D.outcome === "pen" ? "straffen" : "advarselen"}</span><select data-chg="dec.driver">${drvOpts}</select></label>` : ""}
+      ${who ? `<div class="fld"><span>Hvem får ${D.outcome === "pen" ? "straffen" : "advarselen"}${whoIds.length > 1 ? " (kryss av, lik avgjørelse for alle som krysses av)" : ""}</span><div class="wholist">${whoList}</div>${addSel}</div>` : ""}
       ${D.outcome === "pen" ? `<div class="fld"><span>Straff (velg én eller flere)</span><div class="seg radio">${penBtn("pts", "Poengtrekk")}${penBtn("time", "Tidsstraff")}${penBtn("dsq", "DSQ fra løpet")}</div></div>
         ${D.pts && !D.dsq ? `<label class="fld inline"><span>Poeng som trekkes</span><input type="number" min="0" step="1" class="num" value="${esc(D.ptsV)}" data-chg="dec.ptsV" /></label>` : ""}
         ${D.time && !D.dsq ? `<label class="fld inline"><span>Sekunder lagt til løpstiden</span><input type="number" min="0" step="1" class="num" value="${esc(D.timeV)}" data-chg="dec.timeV" /></label>` : ""}
@@ -794,7 +809,7 @@
       ${D.outcome === "pen" ? `<div class="applybox"><label class="chk"><input type="checkbox" data-chg="dec.apply" ${D.apply ? "checked" : ""} /> Legg straffen inn i resultatet for R${p.round} ${esc(raceLabel(L, p.race))}</label>
         ${D.apply ? `<div class="effect"><div class="lbl">Forhåndsvisning av effekten</div>${decisionPreview(L, p, D)}</div>` : ""}
         <span class="muted small">Resultatlisten og standings oppdateres når avgjørelsen publiseres, og straffen vises med lenke til saken.</span></div>` : ""}
-      <label class="chk"><input type="checkbox" data-chg="dec.refund" ${D.refund ? "checked" : ""} /> ${p.status === "appealed" ? "Anken førte fram" : "Protesten førte fram"} – gi protesten tilbake til ${esc(target)}</label>
+      ${p.status !== "appealed" && !p.by_driver ? "" : `<label class="chk"><input type="checkbox" data-chg="dec.refund" ${D.refund ? "checked" : ""} /> ${p.status === "appealed" ? "Anken førte fram" : "Protesten førte fram"} – gi protesten tilbake til ${esc(target)}</label>`}
       <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="openCase" data-no="${p.no}">Avbryt</button><button class="btn primary" type="submit" ${S.busy === "decide" ? "disabled" : ""}>Publiser avgjørelse</button></div>
       </form></section>`;
   }
@@ -1336,12 +1351,17 @@
       const k = CORE.raceKeys(L).find((x) => x.id === F.rid);
       if (!k) return toast("Velg løpet.", "err");
       if (!F.by) return toast("Velg deg selv under «Din fører».", "err");
-      if (!F.against) return toast("Velg føreren du protesterer mot.", "err");
+      const isRC = S.canSteward && RC.includes(F.by);
+      const ags = F.multi ? (F.ags || []).slice() : F.against ? [F.against] : [];
+      if (!ags.length) return toast(F.multi ? "Kryss av minst én fører du protesterer mot." : "Velg føreren du protesterer mot.", "err");
       if (F.video && !safeUrl(F.video)) return toast("Videolenken må begynne med https://", "err");
       S.busy = "protest"; render();
       let no = null;
-      const ok = await write(async () => { no = await DATA.fileProtest(L.id, { round: k.round, race: k.race, by: F.by, byNum: F.byNum, against: F.against, againstNum: F.againstNum,
-        kind: F.kind, lap: F.lap === "" ? null : +F.lap, replay: F.replay, descr: F.descr, video: F.video }); }, null);
+      const pf = { round: k.round, race: k.race, by: F.by, byNum: isRC ? "" : F.byNum, against: ags[0], againstNum: F.multi ? driverNum(ags[0]) : F.againstNum,
+        more: ags.slice(1), kind: F.kind, lap: F.lap === "" ? null : +F.lap, replay: F.replay, descr: F.descr, video: F.video };
+      const ok = await write(async () => { no = isRC
+        ? await DATA.stewardProtest(L.id, { ...pf, againstName: driverName(ags[0], ""), more: pf.more.map((id) => ({ id, name: driverName(id, "") })) })
+        : await DATA.fileProtest(L.id, pf); }, null);
       S.busy = "";
       if (ok) {
         toast("Protesten er sendt inn som sak #" + no + ".");
@@ -1366,14 +1386,15 @@
       const L = league(), D = S.dec, p = (S.protests || []).find((x) => x.id === (D && D.id)); if (!p || !D) return;
       const cfg = protestCfg(L);
       const who = D.outcome === "pen" || D.outcome === "warn";
-      if (who && !D.driver) return toast("Velg hvem avgjørelsen gjelder.", "err");
+      if (who && !D.drivers.length) return toast("Kryss av hvem avgjørelsen gjelder.", "err");
       const pens = D.outcome === "pen" ? formPens(D) : [];
       if (D.outcome === "pen" && !pens.length) return toast("Velg minst én straff med et tall over 0.", "err");
       if (who && !D.ruleSel) return toast("Velg hvilken regel som er brutt.", "err");
       if (D.ruleSel === CORE.RULE_OTHER && !(D.ruleOther || "").trim()) return toast("Skriv hvilken regel det gjelder under «99 Annet».", "err");
       const appealed = p.status === "appealed";
       const decision = {
-        outcome: D.outcome, driver: who ? D.driver : null, driverName: who ? driverName(D.driver, "") : "",
+        outcome: D.outcome, drivers: who ? D.drivers.map((id) => ({ id, name: driverName(id, "") })) : [],
+        driver: who ? D.drivers[0] : null, driverName: who ? D.drivers.map((id) => driverName(id, "")).join(", ") : "",
         pens: D.outcome === "pen" ? pens : [], pen: pens[0] || null,
         apply: D.outcome === "pen" && !!D.apply, rule: ruleText(D), reason: (D.reason || "").trim(), refund: !!D.refund,
         at: new Date().toISOString(), prev: appealed ? p.decision : null,
@@ -1452,10 +1473,12 @@
     if (c === "league") { selectLeague(t.value); return; }
     if (c.startsWith("pf.")) { S.pv.f[c.slice(3)] = t.value; render(); return; }
     if (c === "pform.league") {
-      const keep = { ...(S.pf || {}), chosen: true, rid: "", by: "", byNum: "", against: "", againstNum: "", kind: "" };
+      const keep = { ...(S.pf || {}), chosen: true, rid: "", by: "", byNum: "", against: "", againstNum: "", kind: "", ags: [] };
       if (t.value !== S.lid) await selectLeague(t.value);
       S.tab = "protests"; S.pv.mode = "new"; S.pf = keep; render(); return;
     }
+    if (c === "pform.multi" && S.pf) { S.pf.multi = t.checked; if (t.checked && S.pf.against && !S.pf.ags.includes(S.pf.against)) S.pf.ags = [S.pf.against]; render(); return; }
+    if (c === "pform.ag" && S.pf) { const id = t.dataset.id; S.pf.ags = (S.pf.ags || []).filter((x) => x !== id).concat(t.checked ? [id] : []); render(); return; }
     if (c.startsWith("pform.") && S.pf) {
       const k = c.slice(6); S.pf[k] = t.value;
       if (k === "by" || k === "against") { const d = raceDrivers(S.pf.rid).find((x) => x.id === t.value); S.pf[k + "Num"] = d ? d.num : ""; }
@@ -1463,6 +1486,8 @@
       return;
     }
     if (c === "reply.driver" && S.reply) { S.reply.driver = t.value; S.reply.text = $("#rpText").value; S.reply.video = $("#rpVideo").value; render(); return; }
+    if (c === "dec.who" && S.dec) { const id = t.dataset.id; S.dec.drivers = S.dec.drivers.filter((x) => x !== id).concat(t.checked ? [id] : []); render(); return; }
+    if (c === "dec.add" && S.dec) { if (t.value && !S.dec.drivers.includes(t.value)) S.dec.drivers.push(t.value); render(); return; }
     if (c.startsWith("dec.") && S.dec) {
       const k = c.slice(4); S.dec[k] = t.type === "checkbox" ? t.checked : t.value;
       if (["driver", "ptsV", "timeV", "apply", "ruleSel"].includes(k)) render();

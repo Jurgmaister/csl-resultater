@@ -450,6 +450,12 @@ const CORE = (() => {
   /** Straffer fra avgjorte protestsaker som skal legges inn i resultatet, gruppert per løp (rid).
       driverName(id) gir førerens navn i dag (navnet kan være endret siden protesten ble sendt inn). */
   /** Straffene i en avgjørelse: d.pens (flere), eller d.pen fra eldre saker. */
+  /** Førerne en avgjørelse gjelder: d.drivers [{id, name}] (samme straff for alle), eller d.driver fra eldre saker. */
+  function decisionDrivers(d) {
+    if (!d) return [];
+    if (Array.isArray(d.drivers)) return d.drivers.filter((x) => x && (x.id || x.name));
+    return d.driver || d.driverName ? [{ id: d.driver || null, name: d.driverName || "" }] : [];
+  }
   function decisionPens(d) {
     if (!d) return [];
     const list = Array.isArray(d.pens) ? d.pens : d.pen ? [d.pen] : [];
@@ -463,10 +469,11 @@ const CORE = (() => {
       if (!d || d.outcome !== "pen" || !d.apply || !["decided", "closed"].includes(p.status)) return;
       const pens = decisionPens(d);
       if (!pens.length) return;
-      const name = (driverName && driverName(d.driver)) || d.driverName;
-      if (!name) return;
       const rid = "r" + p.round + "-" + p.race;
-      pens.forEach((x) => (out[rid] = out[rid] || []).push({ key: norm(name), t: x.t, v: +x.v || 0, case: p.no }));
+      decisionDrivers(d).forEach((w) => {
+        const name = (driverName && driverName(w.id)) || w.name;
+        if (name) pens.forEach((x) => (out[rid] = out[rid] || []).push({ key: norm(name), t: x.t, v: +x.v || 0, case: p.no }));
+      });
     });
     return out;
   }
@@ -484,6 +491,6 @@ const CORE = (() => {
   }
 
   return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, carBonusStatus, carBonusOf, clubKey, clubsFrom, raceKeys,
-           cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, protestPens, protestDeadline };
+           cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, decisionDrivers, protestPens, protestDeadline };
 })();
 if (typeof module !== "undefined") module.exports = CORE;
