@@ -939,6 +939,7 @@
     if (!((L.rounds || [])[I.round - 1] || {}).track && p.track) {
       const rounds = (L.rounds || []).map((x) => ({ ...x })); rounds[I.round - 1].track = p.track.split(" – ")[0];
       await S.db.doc("leagues/" + L.id).update({ rounds });
+      L.rounds = rounds;
     }
   }
 
@@ -1290,7 +1291,8 @@
       const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0) }, logo: D.logo || "" };
       if (D.protests) { if (!D.protests.kinds.length) D.protests.kinds = ["Annet"]; patch.protests = D.protests; }
       const ok = await write(() => S.db.doc("leagues/" + L.id).update(patch), "Oppsettet er lagret.");
-      if (ok) { S.draft = null; if (lost) toast(`Lagret. ${lost} resultat(er) hører til runder eller løp som er fjernet og vises ikke lenger.`); render(); }
+      // Oppdater ligaen i minnet med en gang, ellers bygges skjemaet på nytt fra de gamle verdiene
+      if (ok) { Object.assign(L, JSON.parse(JSON.stringify(patch))); S.draft = null; if (lost) toast(`Lagret. ${lost} resultat(er) hører til runder eller løp som er fjernet og vises ikke lenger.`); render(); }
     },
   };
   document.addEventListener("click", (e) => {
