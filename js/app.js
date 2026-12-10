@@ -1090,7 +1090,7 @@
         ${D.races.map((r, i) => `<div class="racerow"><input value="${esc(r.label)}" data-dr="races.${i}.label" aria-label="Navn" placeholder="Feature" /><input value="${esc(r.short || "")}" data-dr="races.${i}.short" aria-label="Kort navn" placeholder="Feat" class="short" />
           ${D.races.length > 1 ? `<button class="btn sm ghost" data-act="rmRace" data-i="${i}" aria-label="Fjern">Fjern</button>` : ""}</div>`).join("")}
         <button class="btn sm" data-act="addRace">+ Legg til løp</button></section>
-      <section class="panel"><h3>Runder</h3>
+      <section class="panel wide"><h3>Runder</h3>
         <label class="fld inline"><span>Antall runder</span><input type="number" min="1" max="30" value="${D.rounds.length}" data-chg="nRounds" class="num" /></label>
         <div class="rounds">${D.rounds.map((rd, i) => `<div class="roundrow"><span class="rn">R${i + 1}</span><input value="${esc(rd.track || "")}" placeholder="Bane" data-dr="rounds.${i}.track" aria-label="Bane runde ${i + 1}" /><input type="date" value="${esc(rd.date || "")}" data-dr="rounds.${i}.date" aria-label="Dato runde ${i + 1}" /><input type="time" value="${esc(rd.end || "")}" data-dr="rounds.${i}.end" aria-label="Løpsslutt runde ${i + 1}" title="Løpsslutt" /></div>`).join("")}</div>
         <p class="muted small">Klokkeslettet er løpsslutt: når siste løp i runden er ferdig. Protestfristen regnes derfra.</p></section>
