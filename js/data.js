@@ -103,7 +103,7 @@ const DATA = (() => {
       p_descr: f.descr, p_video: f.video, ...(f.more && f.more.length ? { p_more: f.more } : {}) });
     err(error); onWrite("protests"); return data;
   }
-  /** Protest fra Race Control / Stewards (innlogget steward): skrives rett i tabellen, uten kvote og frist. */
+  /** Protest fra Race Control (innlogget arrangør eller steward): skrives rett i tabellen, uten kvote og frist. */
   async function stewardProtest(lid, f) {
     for (let i = 0; i < 3; i++) {
       const { data: last, error: e1 } = await sb.from("protests").select("no").eq("league_id", lid).order("no", { ascending: false }).limit(1);
