@@ -63,8 +63,8 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
 - Vinneren viser total løpstid: kolonnen «Race Time» hvis filen har den, ellers snittid × runder, eller
   tid lagt inn manuelt.
 - Bonus for fast bil (`leagues.config.carBonus` = `{enabled, pts}`, valgfritt): `pts` gis én gang, når alle løp i
-  sesongen har resultat, til førere som har kjørt ALLE løp med samme bil (sammenlignet på bilnavnet). `CORE.carBonusStatus`
-  sjekker etter hvert løp: «ok» (ligger an), «lost» (sto over et løp eller byttet bil, med `why`) og «won». Legges til
+  sesongen har resultat, til førere som har brukt samme bil i alle løp de kjørte (bilen i første løp; løp de sto over teller ikke; sammenlignet på bilnavnet). `CORE.carBonusStatus`
+  sjekker etter hvert løp: «ok» (ligger an), «lost» (byttet bil, med `why`) og «won». Legges til
   `total` i `computeStandings` (`row.bonus`, `row.car`), utenom tellende løp. Ikke i poengene per løp.
 - Lik poengsum avgjøres av beste enkeltresultater (største poeng først).
 - Straffer fra protestsaker lagres ikke i resultatet, men beregnes fra avgjorte saker (`decision.apply`,

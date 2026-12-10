@@ -279,7 +279,7 @@
         <button class="${mode === "all" ? "on" : ""}" data-act="stMode" data-v="all">Totalt</button>
         <button class="${mode === "d2" ? "on" : ""}" data-act="stMode" data-v="d2">${esc(d2n)}</button></div>` : "";
     const head = `<div class="viewhead"><div><h2>${esc(m.title)}</h2>
-      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}${m.st.bonus.on ? ` · ${fmtPts(m.st.bonus.pts)} bonuspoeng for samme bil i alle løp${m.st.bonus.done ? " (lagt til)" : ", gis når alle løp er kjørt"}` : ""}</p></div>
+      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}${m.st.bonus.on ? ` · ${fmtPts(m.st.bonus.pts)} bonuspoeng for samme bil i alle løp man kjører${m.st.bonus.done ? " (lagt til)" : ", gis når alle løp er kjørt"}` : ""}</p></div>
       <div class="tools">${seg}${exportBar("st")}</div></div>`;
     if (!m.st.rows.length) return head + `<div class="empty"><h3>Ingen resultater ennå</h3><p class="muted">Standings fylles ut så snart første løp er importert.</p>
       ${S.canWrite ? `<button class="btn primary" data-act="tab" data-v="import">Importer første løp</button>` : ""}</div>`;
@@ -323,7 +323,7 @@
     return head + banner + `<div class="tablewrap"><table class="grid st">
       <thead><tr><th rowspan="2" class="pos">Pos</th><th rowspan="2">Fører</th>${divCol ? `<th rowspan="2" class="num">Div</th>` : ""}${thG}${pOn ? `<th rowspan="2" class="num" title="Straffer og advarsler fra protestsaker">Straff</th>` : ""}${cbOn ? `<th rowspan="2" class="num" title="Bonus for samme bil i alle løp">Fast bil</th>` : ""}<th rowspan="2" class="num">Total</th></tr><tr>${thR}</tr></thead>
       <tbody>${body}</tbody></table></div>
-      <p class="legend"><span class="sw p1"></span>1. plass <span class="sw p2"></span>2. plass <span class="sw p3"></span>3. plass i løpet${+L.bestOf ? ` <span class="drop">00</span> ikke tellende` : ""}${pOn ? ` · <span class="cellmark demo">00</span> poeng endret av straff (trykk for sak) · <span class="cellopen demo">00</span> protest til behandling` : ""}${cbOn ? ` · Fast bil: <span class="cbs ok">Ligger an</span> samme bil i alle løp så langt, <span class="cbs lost">Mistet</span> byttet bil eller sto over et løp (hold over eller trykk for å se hvorfor)` : ""}</p>${seasonTab}`;
+      <p class="legend"><span class="sw p1"></span>1. plass <span class="sw p2"></span>2. plass <span class="sw p3"></span>3. plass i løpet${+L.bestOf ? ` <span class="drop">00</span> ikke tellende` : ""}${pOn ? ` · <span class="cellmark demo">00</span> poeng endret av straff (trykk for sak) · <span class="cellopen demo">00</span> protest til behandling` : ""}${cbOn ? ` · Fast bil: <span class="cbs ok">Ligger an</span> samme bil i alle løp så langt, <span class="cbs lost">Mistet</span> byttet bil (hold over eller trykk for å se hvorfor)` : ""}</p>${seasonTab}`;
   }
 
   function exportBar(kind) {
@@ -1093,7 +1093,7 @@
         <label class="fld inline"><span>Tellende løp (0 = alle teller)</span><input type="number" min="0" value="${+D.bestOf || 0}" data-dr="bestOf" class="num" /></label>
         <label class="chk"><input type="checkbox" ${D.carBonus.enabled ? "checked" : ""} data-dr="carBonus.enabled" /> Bonuspoeng for fast bil</label>
         ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonuspoeng</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label>` : ""}
-        <p class="muted small">Bonusen gis én gang, når alle løp i sesongen er importert, til førere som har kjørt alle løp med samme bil som i runde 1, løp 1. Den som står over et løp eller bytter bil, mister bonusen. Standings viser etter hvert løp hvem som ligger an og hvem som har mistet den. Bonusen legges til totalen i standings og eksportene.</p></section>
+        <p class="muted small">Bonusen gis én gang, når alle løp i sesongen er importert, til førere som har brukt samme bil i alle løp de kjørte. Bilen i førerens første løp er den faste bilen. Å stå over løp gjør ikke noe, men den som bytter bil, mister bonusen. Standings viser etter hvert løp hvem som ligger an og hvem som har mistet den. Bonusen legges til totalen i standings og eksportene.</p></section>
       <section class="panel"><h3>Divisjoner</h3>
         <label class="chk"><input type="checkbox" ${D.d2.enabled ? "checked" : ""} data-dr="d2.enabled" /> Egen tabell for Division 2</label>
         <label class="fld"><span>Navn på divisjonen</span><input value="${esc(D.d2.name || "Division 2")}" data-dr="d2.name" /></label>

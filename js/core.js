@@ -248,7 +248,8 @@ const CORE = (() => {
     const b = league && league.carBonus;
     return b && b.enabled && +b.pts > 0 ? { pts: +b.pts } : null;
   }
-  /** Bonus for fast bil: gis én gang når alle løp i sesongen er kjørt, til førere som har kjørt ALLE løp med samme bil.
+  /** Bonus for fast bil: gis én gang når alle løp i sesongen er kjørt, til førere som har brukt samme bil i alle løp de kjørte
+      (løp de sto over teller ikke).
       Sjekkes etter hvert løp. Gir { on, pts, done, played, map } der map: nøkkel (norm(navn)) →
       { state: "ok" (ligger an) | "won" (fått bonus) | "lost" (mistet), car, why }. */
   function carBonusStatus(league, results) {
@@ -259,23 +260,18 @@ const CORE = (() => {
     const map = new Map();
     if (!cb) return { on: false, pts: 0, done, played: played.length, map };
     const lbl = (k) => "R" + k.round + " " + k.label;
-    played.forEach((k, i) => {
+    played.forEach((k) => {
       const seen = new Set();
       for (const r of results[k.id].rows || []) {
         const key = norm(r.name), c = carNorm(r.car);
         if (seen.has(key)) continue;
         seen.add(key);
         let s = map.get(key);
-        if (!s) {
-          s = i === 0 ? { state: "ok", car: r.car || "", carN: c } : { state: "lost", car: r.car || "", carN: c, why: "Kjørte ikke " + lbl(played[0]) };
-          map.set(key, s);
-          continue;
-        }
+        if (!s) { map.set(key, { state: "ok", car: r.car || "", carN: c, from: lbl(k) }); continue; }
         if (s.state !== "ok" || !c) continue;
         if (!s.carN) { s.carN = c; s.car = r.car; continue; }
-        if (c !== s.carN) { s.state = "lost"; s.why = "Byttet til " + r.car + " i " + lbl(k); }
+        if (c !== s.carN) { s.state = "lost"; s.why = "Byttet fra " + s.car + " til " + r.car + " i " + lbl(k); }
       }
-      for (const [key, s] of map) if (s.state === "ok" && !seen.has(key)) { s.state = "lost"; s.why = "Kjørte ikke " + lbl(k); }
     });
     if (done) for (const s of map.values()) if (s.state === "ok") s.state = "won";
     return { on: true, pts: cb.pts, done, played: played.length, map };
