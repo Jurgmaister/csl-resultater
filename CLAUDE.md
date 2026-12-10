@@ -30,6 +30,7 @@ siste først når noen eksporterer.
 | `supabase/passord.sql` | `admin_set_password()`: arrangør setter passord på en konto (samme innhold som nederst i `schema.sql`) |
 | `supabase/flere-forere.sql` | Protest mot flere førere: kolonnen `protests.against_more` og nye `file_protest`/`protest_reply` (samme innhold som i `schema.sql`) |
 | `supabase/navn.sql` | Navn på arrangører/stewards (`admins.name`, `stewards.name`) og `staff_names()` (bruker-ID → navn, bare for stewards) (samme innhold som nederst i `schema.sql`) |
+| `supabase/skjult-liga.sql` | Skjult liga (`leagues.config.hidden`): bare arrangører kan lese ligaen og førere, resultater og protester i den (samme innhold som nederst i `schema.sql`) |
 
 Lenke per liga: `?liga=<lenkenavn>&side=standings|resultater|protester|forere&sak=<nr>` (`#protest` åpner skjemaet). Lenkenavn = `leagues.config.slug`, ellers laget av navnet (`slugify`); adresselinjen holdes i takt med liga/fane/sak (`syncUrl`). Lenkene vises under Oppsett liga.
 
@@ -43,7 +44,7 @@ fra «Glemt passord?»-lenken tapt. Arrangører lager kontoer for andre med en e
 Tabeller: `leagues` (navn + `config` jsonb med runder, løp, poengskala, divisjoner, logo, `stStyle` = stil på standings-tabellen: "" standard, "A" linjer, "B" annenhver runde med farge, "C" som B + uthevet total og faste navn; bare nettsiden, ikke eksport),
 `drivers`, `results` (`rid` = `r{runde}-{løpsnøkkel}`, f.eks. `r1-H`; rader, straff, halve poeng og
 løpstid i `data` jsonb) og `admins` (e-post for arrangører).
-Alle kan lese. Bare innloggede som står i `admins` (sjekkes med `is_admin()`) kan skrive.
+Alle kan lese, unntatt skjulte ligaer (`config.hidden`, valget «Aktiv: synlig for alle» under Oppsett liga), som bare arrangører ser. Bare innloggede som står i `admins` (sjekkes med `is_admin()`) kan skrive.
 
 Protester: `protests` (sak per liga med løpende `no`, `decision` jsonb), `protest_events` (sakshistorikk;
 `private` = bare stewards ser den; `token` -1/+1 teller protester per fører per runde) og `stewards`
