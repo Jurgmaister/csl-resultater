@@ -70,7 +70,7 @@
     S.canWrite = S.session ? await DATA.isAdmin() : false;
     S.canSteward = S.session ? await DATA.isSteward() : false;
     S.admins = null; S.stewards = null; S.accounts = null;
-    if (!S.canWrite && ["import", "setup"].includes(S.tab)) S.tab = "standings";
+    if (!S.canWrite && ["import", "setup", "admin"].includes(S.tab)) S.tab = "standings";
     if (S.lid) { try { await loadProtestData(S.lid); } catch (e) {} }
     render();
   }
@@ -161,7 +161,7 @@
     if (S.err) { v.innerHTML = `<div class="empty"><h2>Noe gikk galt</h2><p class="muted">${esc(S.err)}</p></div>`; return; }
     if (!L || S.newLeague) { v.innerHTML = viewNewLeague(); return; }
     if (S.tab === "protests" && S.protestsLoaded && !protestTab(L)) S.tab = "standings";
-    const fn = { standings: viewStandings, results: viewResults, protests: viewProtests, import: viewImport, drivers: viewDrivers, setup: viewSetup }[S.tab];
+    const fn = { standings: viewStandings, results: viewResults, protests: viewProtests, import: viewImport, drivers: viewDrivers, setup: viewSetup, admin: viewAdmin }[S.tab];
     v.innerHTML = fn(L);
     if (S.tab === "import") bindDrop();
   }
@@ -173,8 +173,8 @@
       ? `<label class="sr" for="leagueSel">Liga</label><select id="leagueSel" data-chg="league">${opts}</select>
          ${S.canWrite ? `<button class="btn ghost sm" data-act="newLeague">+ Ny liga</button>` : ""}` : "";
     const nOpen = L && protestsOn(L) ? S.protests.filter(isOpen).length : 0;
-    const tabs = [["standings", "Standings"], ["results", "Resultater"], ["protests", "Protester" + (nOpen ? ` <span class="tabn">${nOpen}</span>` : "")], ["import", "Importer"], ["drivers", "Førere"], ["setup", "Oppsett"]]
-      .filter(([k]) => S.canWrite || !["import", "setup"].includes(k))
+    const tabs = [["standings", "Standings"], ["results", "Resultater"], ["protests", "Protester" + (nOpen ? ` <span class="tabn">${nOpen}</span>` : "")], ["import", "Importer"], ["drivers", "Førere"], ["setup", "Oppsett liga"], ["admin", "Admin"]]
+      .filter(([k]) => S.canWrite || !["import", "setup", "admin"].includes(k))
       .filter(([k]) => k !== "protests" || (L && (protestTab(L) || (S.tab === "protests" && !S.protestsLoaded))));
     $("#tabs").innerHTML = L && !S.newLeague ? tabs.map(([k, t]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" aria-current="${S.tab === k ? "page" : "false"}">${t}</button>`).join("") : "";
     const em = S.session && S.session.user && S.session.user.email;
@@ -1058,15 +1058,6 @@
     if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, ...(L.carBonus || {}) }, stStyle: L.stStyle || "", logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
-    if (!S.admins && !S.adminsLoading) { S.adminsLoading = true; DATA.listAdmins().then((a) => { S.admins = a; S.adminsLoading = false; softRender(); }).catch(() => { S.adminsLoading = false; }); }
-    if (!S.stewards && !S.stewardsLoading && Array.isArray(S.protests)) { S.stewardsLoading = true; DATA.listStewards().then((a) => { S.stewards = a; S.stewardsLoading = false; softRender(); }).catch(() => { S.stewardsLoading = false; }); }
-    if (S.admins && (S.stewards || !Array.isArray(S.protests)) && S.accounts == null && !S.accLoading) {
-      S.accLoading = true;
-      DATA.accounts([...S.admins, ...(S.stewards || [])].map((a) => a.email)).then((set) => { S.accounts = set || false; S.accLoading = false; softRender(); }).catch(() => { S.accounts = false; S.accLoading = false; });
-    }
-    const noAcc = (email) => S.accounts instanceof Set && !S.accounts.has(String(email).toLowerCase());
-    const accTag = (email) => noAcc(email) ? ` <span class="tag noacc" title="Kan ikke logge inn ennå. Trykk «Passord» og «Sett passordet» for å lage kontoen.">ingen konto</span>` : "";
-    const accHint = (list) => (list || []).some((a) => noAcc(a.email)) ? `<p class="small warnt">De som er merket «ingen konto» kan ikke logge inn ennå, og får ingen e-post. Trykk «Passord», lag et passord og trykk «Sett passordet». Da opprettes kontoen, og du gir passordet til personen.</p>` : "";
     const P = D.protests;
     const hours = (field) => `<select data-dr="protests.${field}" data-num="1">${[12, 24, 48, 72, 96, 168].map((h) => `<option value="${h}" ${+P[field] === h ? "selected" : ""}>${h === 168 ? "1 uke" : h + " timer"}</option>`).join("")}</select>`;
     const protestPanels = !Array.isArray(S.protests)
@@ -1084,14 +1075,11 @@
       <section class="panel"><h3>Regler</h3><p class="muted small">Reglene stewards velger mellom når de avgjør en sak. Én regel per linje, med nummer og navn fra regelheftet, for eksempel «3.4 Overtaking». «${CORE.RULE_OTHER}» kommer alltid nederst i listen, og da skriver stewarden selv hvilken regel det gjelder.</p>
         <label class="fld"><span>Regler (én per linje)</span><textarea rows="15" data-dr="protests.rulesText">${esc((P.rules || []).join("\n"))}</textarea></label>
         <p class="muted small">Sist i listen: <b>${esc(CORE.RULE_OTHER)}</b></p></section>
-      <section class="panel"><h3>Stewards</h3><p class="muted small">Stewards kan behandle og avgjøre protester, men ikke endre oppsett eller importere resultater. Arrangører kan også avgjøre protester.</p>
-        ${S.stewards ? (S.stewards.length ? `<ul class="admins">${S.stewards.map((a) => `<li><span>${esc(a.email)}${accTag(a.email)}</span><span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmSteward" data-email="${esc(a.email)}">Fjern</button></span></li>`).join("")}</ul>` : `<p class="small muted">Ingen stewards ennå.</p>`) : `<p class="muted small">Henter…</p>`}
-        ${accHint(S.stewards)}${newAccBox("steward")}
-        <form data-form="addSteward" class="addrow"><input id="stewardEmail" type="email" placeholder="e-post til ny steward" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
-        <p class="muted small">«Legg til» lager også kontoen med et tilfeldig passord, som du gir til stewarden. Har personen konto fra før, beholdes passordet. Førere sender inn protester uten å logge inn.</p></section>`;
-    return `<div class="viewhead"><div><h2>Oppsett</h2><p class="muted">Endringer gjelder alle i arrangørgruppa når du trykker Lagre.</p></div>
+`;
+    return `<div class="viewhead"><div><h2>Oppsett liga</h2><p class="muted">Gjelder «${esc(L.name)}». Endringer lagres når du trykker «Lagre oppsett». Arrangører, stewards og passord finner du under Admin.</p></div>
       <div class="tools"><button class="btn primary" data-act="saveSetup">Lagre oppsett</button></div></div>
       <div class="setup">
+      <h3 class="setgrp">Serien</h3>
       <section class="panel"><h3>Serien</h3>
         <label class="fld"><span>Navn (brukes i overskriftene på PDF og bilder)</span><input value="${esc(D.name)}" data-dr="name" maxlength="80" /></label>
         <div class="logo"><img src="${esc(D.logo || CSL_LOGO)}" alt="Logo" /><div class="stack">
@@ -1106,20 +1094,46 @@
         <label class="fld inline"><span>Antall runder</span><input type="number" min="1" max="30" value="${D.rounds.length}" data-chg="nRounds" class="num" /></label>
         <div class="rounds">${D.rounds.map((rd, i) => `<div class="roundrow"><span class="rn">R${i + 1}</span><input value="${esc(rd.track || "")}" placeholder="Bane" data-dr="rounds.${i}.track" aria-label="Bane runde ${i + 1}" /><input type="date" value="${esc(rd.date || "")}" data-dr="rounds.${i}.date" aria-label="Dato runde ${i + 1}" /><input type="time" value="${esc(rd.end || "")}" data-dr="rounds.${i}.end" aria-label="Løpsslutt runde ${i + 1}" title="Løpsslutt" /></div>`).join("")}</div>
         <p class="muted small">Klokkeslettet er løpsslutt: når siste løp i runden er ferdig. Protestfristen regnes derfra.</p></section>
+      <h3 class="setgrp">Poeng og visning</h3>
       <section class="panel"><h3>Poeng</h3>
         <label class="fld"><span>Poengskala fra 1. plass og nedover, skilt med komma</span><textarea rows="4" data-dr="scaleText">${esc(D.scale.join(", "))}</textarea></label>
         <label class="fld inline"><span>Tellende løp (0 = alle teller)</span><input type="number" min="0" value="${+D.bestOf || 0}" data-dr="bestOf" class="num" /></label>
         <label class="chk"><input type="checkbox" ${D.carBonus.enabled ? "checked" : ""} data-dr="carBonus.enabled" /> Bonuspoeng for fast bil</label>
         ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonuspoeng</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label><label class="fld inline"><span>Minste antall løp (0 = ingen grense)</span><input type="number" min="0" step="1" value="${+D.carBonus.min || 0}" data-dr="carBonus.min" class="num" /></label>` : ""}
         <p class="muted small">Bonusen gis én gang, når alle løp i sesongen er importert, til førere som har brukt samme bil i alle løp de kjørte. Bilen i førerens første løp er den faste bilen. Å stå over løp gjør ikke noe, men den som bytter bil, mister bonusen. Med minste antall løp må føreren også ha kjørt minst så mange løp. Den som ikke lenger kan nå det, mister bonusen. Standings viser etter hvert løp hvem som ligger an og hvem som har mistet den. Bonusen legges til totalen i standings og eksportene.</p></section>
-      <section class="panel"><h3>Visning</h3>
-        <label class="fld inline"><span>Stil på standings</span><select data-dr="stStyle">${[["", "Standard"], ["A", "A: Linjer mellom runder"], ["B", "B: Annenhver runde med farge"], ["C", "C: Farge, uthevet total og faste navn"]].map(([v, t]) => `<option value="${v}" ${(D.stStyle || "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-        <p class="muted small">Gjelder bare tabellen på nettsiden, ikke eksportene. A: tydelig linje mellom hver runde og stiplet linje mellom løpene. B: hver andre runde får svak farge. C: som B, med uthevet total, og plass og navn står fast når man blar sidelengs.</p></section>
       <section class="panel"><h3>Divisjoner</h3>
         <label class="chk"><input type="checkbox" ${D.d2.enabled ? "checked" : ""} data-dr="d2.enabled" /> Egen tabell for Division 2</label>
         <label class="fld"><span>Navn på divisjonen</span><input value="${esc(D.d2.name || "Division 2")}" data-dr="d2.name" /></label>
         <label class="chk"><input type="checkbox" ${D.d2.ownPoints !== false ? "checked" : ""} data-dr="d2.ownPoints" /> Egen poengfordeling: beste Div 2-fører får ${+D.scale[0] || 60} poeng</label>
         <p class="muted small">Divisjon hentes fra «Car Class ID» i resultatfilen når den finnes (1 = Div 1, 2 = Div 2). Ellers brukes divisjonen i førerlisten.</p></section>
+      <section class="panel"><h3>Visning</h3>
+        <label class="fld inline"><span>Stil på standings</span><select data-dr="stStyle">${[["", "Standard"], ["A", "A: Linjer mellom runder"], ["B", "B: Annenhver runde med farge"], ["C", "C: Farge, uthevet total og faste navn"]].map(([v, t]) => `<option value="${v}" ${(D.stStyle || "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <p class="muted small">Gjelder bare tabellen på nettsiden, ikke eksportene. A: tydelig linje mellom hver runde og stiplet linje mellom løpene. B: hver andre runde får svak farge. C: som B, med uthevet total, og plass og navn står fast når man blar sidelengs.</p></section>
+      <h3 class="setgrp">Protester</h3>
+      ${protestPanels}
+      <h3 class="setgrp">Faresone</h3>
+      <section class="panel danger"><h3>Slett liga</h3><p class="muted small">Sletter oppsett, førere og alle resultater for «${esc(L.name)}» for alle i gruppa.</p>
+        ${conf ? `<span class="confirm">Er du sikker? <button class="btn sm danger" data-act="delLeague">Slett ligaen</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDelLeague">Slett liga</button>`}</section>
+      </div>`;
+  }
+  function viewAdmin(L) {
+    if (!S.admins && !S.adminsLoading) { S.adminsLoading = true; DATA.listAdmins().then((a) => { S.admins = a; S.adminsLoading = false; softRender(); }).catch(() => { S.adminsLoading = false; }); }
+    if (!S.stewards && !S.stewardsLoading && Array.isArray(S.protests)) { S.stewardsLoading = true; DATA.listStewards().then((a) => { S.stewards = a; S.stewardsLoading = false; softRender(); }).catch(() => { S.stewardsLoading = false; }); }
+    if (S.admins && (S.stewards || !Array.isArray(S.protests)) && S.accounts == null && !S.accLoading) {
+      S.accLoading = true;
+      DATA.accounts([...S.admins, ...(S.stewards || [])].map((a) => a.email)).then((set) => { S.accounts = set || false; S.accLoading = false; softRender(); }).catch(() => { S.accounts = false; S.accLoading = false; });
+    }
+    const noAcc = (email) => S.accounts instanceof Set && !S.accounts.has(String(email).toLowerCase());
+    const accTag = (email) => noAcc(email) ? ` <span class="tag noacc" title="Kan ikke logge inn ennå. Trykk «Passord» og «Sett passordet» for å lage kontoen.">ingen konto</span>` : "";
+    const accHint = (list) => (list || []).some((a) => noAcc(a.email)) ? `<p class="small warnt">De som er merket «ingen konto» kan ikke logge inn ennå, og får ingen e-post. Trykk «Passord», lag et passord og trykk «Sett passordet». Da opprettes kontoen, og du gir passordet til personen.</p>` : "";
+    const stewPanel = !Array.isArray(S.protests) ? `      <section class="panel"><h3>Stewards</h3><p class="muted small">Stewards krever protestsystemet. Kjør <code>supabase/protester.sql</code> i Supabase og last siden på nytt.</p></section>` : `
+      <section class="panel"><h3>Stewards</h3><p class="muted small">Stewards kan behandle og avgjøre protester, men ikke endre oppsett eller importere resultater. Arrangører kan også avgjøre protester.</p>
+        ${S.stewards ? (S.stewards.length ? `<ul class="admins">${S.stewards.map((a) => `<li><span>${esc(a.email)}${accTag(a.email)}</span><span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmSteward" data-email="${esc(a.email)}">Fjern</button></span></li>`).join("")}</ul>` : `<p class="small muted">Ingen stewards ennå.</p>`) : `<p class="muted small">Henter…</p>`}
+        ${accHint(S.stewards)}${newAccBox("steward")}
+        <form data-form="addSteward" class="addrow"><input id="stewardEmail" type="email" placeholder="e-post til ny steward" required aria-label="E-post" /><button class="btn" type="submit">Legg til</button></form>
+        <p class="muted small">«Legg til» lager også kontoen med et tilfeldig passord, som du gir til stewarden. Har personen konto fra før, beholdes passordet. Førere sender inn protester uten å logge inn.</p></section>`;
+    return `<div class="viewhead"><div><h2>Admin</h2><p class="muted">Brukere og tilganger. Gjelder alle ligaer, og lagres med en gang.</p></div></div>
+      <div class="setup">
       <section class="panel"><h3>Arrangører</h3><p class="muted small">Disse kan logge inn og importere, redigere og slette i alle ligaer.</p>
         ${S.admins ? `<ul class="admins">${S.admins.map((a) => { const me = S.session && a.email === (S.session.user.email || "").toLowerCase();
           return `<li><span>${esc(a.email)}${me ? ` <span class="tag">deg</span>` : accTag(a.email)}</span>${me ? "" : `<span class="acts"><button class="btn sm ghost" data-act="pwFor" data-email="${esc(a.email)}" title="Send lenke eller sett passord">Passord</button><button class="btn sm ghost" data-act="rmAdmin" data-email="${esc(a.email)}">Fjern</button></span>`}</li>`; }).join("")}</ul>`
@@ -1135,9 +1149,7 @@
           <div class="row"><button class="btn" type="submit" data-v="link">Send lenke for nytt passord</button><button class="btn primary" type="submit" data-v="set">Sett passordet</button></div>
         </form>
         <p class="muted small">Supabase sender bare noen få e-poster i timen med den innebygde e-posttjenesten, og e-posten kommer ikke alltid fram. Med midlertidig passord kan personen logge inn med en gang, og bytte passord ved å trykke på e-postadressen sin øverst.</p></section>
-      ${protestPanels}
-      <section class="panel danger"><h3>Slett liga</h3><p class="muted small">Sletter oppsett, førere og alle resultater for «${esc(L.name)}» for alle i gruppa.</p>
-        ${conf ? `<span class="confirm">Er du sikker? <button class="btn sm danger" data-act="delLeague">Slett ligaen</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDelLeague">Slett liga</button>`}</section>
+      ${stewPanel}
       </div>`;
   }
   function setDraft(path, val) {
@@ -1199,7 +1211,7 @@
     closeLogin: () => { S.login = false; S.changePw = false; render(); },
     changePw: () => { S.login = true; S.loginMode = "newpw"; S.changePw = true; render(); },
     loginMode: (b) => { const e = $("#loginEmail"); if (e) S.loginEmail = e.value.trim(); S.loginMode = b.dataset.v; render(); },
-    logout: async () => { await S.sb.auth.signOut(); S.session = null; S.canWrite = false; if (["import", "setup"].includes(S.tab)) S.tab = "standings"; render(); },
+    logout: async () => { await S.sb.auth.signOut(); S.session = null; S.canWrite = false; if (["import", "setup", "admin"].includes(S.tab)) S.tab = "standings"; render(); },
     rmAdmin: async (b) => { const ok = await write(() => DATA.removeAdmin(b.dataset.email), "Arrangøren er fjernet."); if (ok) { S.admins = null; render(); } },
     tab: (b) => { S.tab = b.dataset.v; S.confirm = null; render(); window.scrollTo(0, 0); },
     stMode: (b) => { S.stMode = b.dataset.v; render(); },
@@ -1274,7 +1286,7 @@
     },
     pwFor: (b) => {
       S.pwEmail = b.dataset.email;
-      if (S.tab !== "setup") { S.tab = "setup"; render(); }
+      if (S.tab !== "admin") { S.tab = "admin"; render(); }
       const e = $("#apEmail"); if (e) { e.value = b.dataset.email; $("#pwPanel").scrollIntoView({ behavior: "smooth", block: "center" }); const p = $("#apPw"); if (p) p.focus(); }
     },
     genPw: () => genPw(),

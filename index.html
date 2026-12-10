@@ -164,6 +164,8 @@ table.grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .drv td.act{text-align:right}
 .setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px;align-items:start}
 .setup .panel{margin:0}
+.setup .setgrp{grid-column:1/-1;margin:10px 0 -4px;font:700 15px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:4px}
+.setup .setgrp:first-child{margin-top:0}
 .logo{display:flex;gap:14px;align-items:center;margin-top:8px}
 .logo img{width:96px;height:auto;border-radius:6px;border:1px solid var(--line)}
 .racerow,.roundrow{display:flex;gap:8px;align-items:center;margin:6px 0}
@@ -297,11 +299,11 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 <main class="wrap" id="view"></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=2026-12-10h"></script>
+<script src="js/config.js?v=2026-12-10i"></script>
 <script>const CSL_LOGO = "assets/csl-logo.jpg"; document.getElementById("brandLogo").src = CSL_LOGO;</script>
-<script src="js/core.js?v=2026-12-10h"></script>
-<script src="js/export.js?v=2026-12-10h"></script>
-<script src="js/data.js?v=2026-12-10h"></script>
-<script src="js/app.js?v=2026-12-10h"></script>
+<script src="js/core.js?v=2026-12-10i"></script>
+<script src="js/export.js?v=2026-12-10i"></script>
+<script src="js/data.js?v=2026-12-10i"></script>
+<script src="js/app.js?v=2026-12-10i"></script>
 </body>
 </html>

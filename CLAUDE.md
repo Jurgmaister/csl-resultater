@@ -23,7 +23,7 @@ siste først når noen eksporterer.
 | `js/core.js` | Ren logikk uten DOM: lesing av CSV/JSON, poeng, Division 2, standings. Kan testes i Node (`module.exports`) |
 | `js/export.js` | PDF, PNG (canvas), Excel og CSV i CSL-design. SDK-fil for overlay (standings og per løp) lages av `CORE.sdkCsv` (name,clubname,custid,points). Klubb = iRacing-flagget (`flair_name` i JSON, kolonne «Club»/«Flair» i CSV), lagret per fører i `leagues.config.clubs` (nøkkel `CORE.clubKey`: «c»+iRacing-ID eller «n»+navn) ved import, med «Oppdater bare klubb» eller i Førere |
 | `js/data.js` | Supabase-lag med doc()/collection()-grensesnitt mot stier som `leagues/{id}/results/{rid}` |
-| `js/app.js` | Grensesnittet: faner Standings, Resultater, Importer, Førere, Oppsett; innlogging |
+| `js/app.js` | Grensesnittet: faner Standings, Resultater, Protester, Importer, Førere, Oppsett liga (alt per liga, «Lagre oppsett») og Admin (arrangører, passord, stewards; gjelder alle ligaer, lagres med en gang); innlogging |
 | `js/config.js` | Supabase-adresse og publishable key (offentlige, trygge i koden) |
 | `supabase/schema.sql` | Tabeller, tilgangsregler (RLS) og sanntid |
 | `supabase/protester.sql` | Protestsystemet alene (samme innhold som nederst i `schema.sql`), for eksisterende prosjekt |
