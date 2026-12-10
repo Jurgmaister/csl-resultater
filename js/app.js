@@ -76,9 +76,33 @@
     render();
   }
 
-  function pickLeague() {
+  /* Lenke per liga: ?liga=<lenkenavn>&side=standings|resultater|protester|forere&sak=<nr> */
+  const slugify = (t) => String(t || "").toLowerCase().replace(/æ/g, "ae").replace(/ø/g, "o").replace(/å/g, "a")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  const leagueSlug = (l) => (l && (l.slug || slugify(l.name))) || (l && l.id) || "";
+  const findLeague = (v) => { v = String(v || "").toLowerCase(); return v ? S.leagues.find((l) => leagueSlug(l) === v || l.id === v) || null : null; };
+  const SIDE = { standings: "standings", resultater: "results", protester: "protests", forere: "drivers" };
+  const SIDE_OF = Object.fromEntries(Object.entries(SIDE).map(([k, v]) => [v, k]));
+  function leagueUrl(l, side, sak) {
+    const q = new URLSearchParams({ liga: leagueSlug(l) });
+    if (side && side !== "standings") q.set("side", side);
+    if (sak) q.set("sak", sak);
+    return location.origin + location.pathname + "?" + q.toString();
+  }
+  /** Holder adresselinjen i takt med liga, fane og sak, slik at den kan kopieres og deles. */
+  function syncUrl() {
+    if (!S.ready || S.login || S.newLeague || !S.urlOk) return;
+    const L = league(); if (!L) return;
+    const p = S.tab === "protests" && S.pv.mode === "case" ? (S.protests || []).find((x) => x.id === S.pv.id) : null;
+    const want = leagueUrl(L, SIDE_OF[S.tab] || "", p ? p.no : "");
+    if (location.href !== want && !location.hash) history.replaceState(null, "", want);
+  }
+
+  function pickLeague(fromUrl) {
     const remembered = store.get("csl.lid");
-    selectLeague(S.leagues.find((l) => l.id === remembered) ? remembered : S.leagues[0] ? S.leagues[0].id : null);
+    const u = fromUrl && findLeague(fromUrl);
+    if (fromUrl && !u) setTimeout(() => toast("Fant ingen liga som heter «" + fromUrl + "». Viser " + ((S.leagues.find((l) => l.id === remembered) || S.leagues[0] || {}).name || "første liga") + ".", "err"), 300);
+    selectLeague(u ? u.id : S.leagues.find((l) => l.id === remembered) ? remembered : S.leagues[0] ? S.leagues[0].id : null);
   }
 
   async function init() {
@@ -123,8 +147,13 @@
       .on("postgres_changes", { event: "*", schema: "public", table: "protests" }, () => scheduleReload("protests"))
       .on("postgres_changes", { event: "*", schema: "public", table: "protest_events" }, () => scheduleReload("protests"))
       .subscribe();
+    const qs = new URLSearchParams(location.search);
+    const side = SIDE[(qs.get("side") || "").toLowerCase()];
+    if (side) S.tab = side;
+    if (side === "protests" && /^\d+$/.test(qs.get("sak") || "")) S.openNo = qs.get("sak");
     if (/^#protest/i.test(location.hash)) { S.tab = "protests"; S.pv.mode = "new"; S.pf = null; history.replaceState(null, "", location.pathname + location.search); }
-    pickLeague();
+    S.urlOk = true;
+    pickLeague(qs.get("liga"));
   }
 
   async function selectLeague(id) {
@@ -138,7 +167,14 @@
         if (S.lid !== id) return;
         S.drivers = d; S.results = r; render();
       } catch (e) { toast("Kunne ikke hente ligaen: " + (e.message || ""), "err"); }
-      try { await loadProtestData(id); if (S.lid === id) render(); } catch (e) {}
+      try {
+        await loadProtestData(id);
+        if (S.lid === id) {
+          const p = S.openNo && findCase(S.openNo); S.openNo = null;
+          if (p) { S.tab = "protests"; S.pv.mode = "case"; S.pv.id = p.id; }
+          render();
+        }
+      } catch (e) {}
     }
   }
 
@@ -165,6 +201,7 @@
     const fn = { standings: viewStandings, results: viewResults, protests: viewProtests, import: viewImport, drivers: viewDrivers, setup: viewSetup, admin: viewAdmin }[S.tab];
     v.innerHTML = fn(L);
     if (S.tab === "import") bindDrop();
+    syncUrl();
   }
 
   function renderTop() {
@@ -1114,7 +1151,7 @@
       <div class="row"><button class="btn sm" data-act="copyNewAcc">Kopier innlogging</button><button class="btn sm ghost" data-act="hideNewAcc">Ferdig</button></div></div>`;
   }
   function viewSetup(L) {
-    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
+    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     const P = D.protests;
@@ -1153,6 +1190,12 @@
         <label class="fld inline"><span>Antall runder</span><input type="number" min="1" max="30" value="${D.rounds.length}" data-chg="nRounds" class="num" /></label>
         <div class="rounds">${D.rounds.map((rd, i) => `<div class="roundrow"><span class="rn">R${i + 1}</span><input value="${esc(rd.track || "")}" placeholder="Bane" data-dr="rounds.${i}.track" aria-label="Bane runde ${i + 1}" /><input type="date" value="${esc(rd.date || "")}" data-dr="rounds.${i}.date" aria-label="Dato runde ${i + 1}" /><input type="time" value="${esc(rd.end || "")}" data-dr="rounds.${i}.end" aria-label="Løpsslutt runde ${i + 1}" title="Løpsslutt" /></div>`).join("")}</div>
         <p class="muted small">Klokkeslettet er løpsslutt: når siste løp i runden er ferdig. Protestfristen regnes derfra.</p></section>
+      <section class="panel"><h3>Lenker til ligaen</h3>
+        <p class="muted small">Del disse lenkene, så åpnes riktig liga direkte uten nedtrekksmenyen. Adresselinjen viser også alltid lenken til det du ser på.</p>
+        <label class="fld"><span>Lenkenavn (små bokstaver, tall og bindestrek)</span><input value="${esc(D.slug || "")}" data-dr="slug" maxlength="60" placeholder="${esc(slugify(D.name) || "lenkenavn")}" /></label>
+        <ul class="links">${[["Standings", "standings"], ["Resultater", "resultater"], ["Protester", "protester"]].map(([t, side]) => { const u = leagueUrl(L, side); return `<li><span class="lt">${t}</span><a href="${esc(u)}" class="mono small">${esc(u)}</a><button class="btn sm ghost" data-act="copyLink" data-url="${esc(u)}">Kopier</button></li>`; }).join("")}
+          ${(() => { const u = leagueUrl(L, "protester") + "#protest"; return `<li><span class="lt">Protestskjema</span><a href="${esc(u)}" class="mono small">${esc(u)}</a><button class="btn sm ghost" data-act="copyLink" data-url="${esc(u)}">Kopier</button></li>`; })()}</ul>
+        <p class="muted small">Endrer du lenkenavnet, slutter de gamle lenkene å virke når du trykker «Lagre oppsett». Står feltet tomt, lages lenkenavnet av navnet på serien.</p></section>
       <h3 class="setgrp">Poeng og visning</h3>
       <section class="panel"><h3>Poeng</h3>
         <label class="fld"><span>Poengskala fra 1. plass og nedover, skilt med komma</span><textarea rows="4" data-dr="scaleText">${esc(D.scale.join(", "))}</textarea></label>
@@ -1367,6 +1410,7 @@
       const e = $("#apEmail"); if (e) { e.value = b.dataset.email; $("#pwPanel").scrollIntoView({ behavior: "smooth", block: "center" }); const p = $("#apPw"); if (p) p.focus(); }
     },
     genPw: () => genPw(),
+    copyLink: async (b) => { try { await navigator.clipboard.writeText(b.dataset.url); toast("Lenken er kopiert."); } catch (e) { toast("Kunne ikke kopiere. Merk lenken og kopier den selv.", "err"); } },
     copyNewAcc: async () => {
       const N = S.newAcc; if (!N) return;
       const txt = "CSL Resultater: " + location.origin + location.pathname + "\nE-post: " + N.email + "\nPassord: " + N.pw;
@@ -1381,8 +1425,12 @@
       const L = league(), D = S.draft;
       if (!D.name.trim()) return toast("Serien må ha et navn.", "err");
       if (!D.scale.length) return toast("Poengskalaen er tom. Skriv inn poeng skilt med komma.", "err");
+      D.slug = slugify(D.slug || "");
+      const newSlug = D.slug || slugify(D.name) || L.id;
+      const clash = S.leagues.find((l) => l.id !== L.id && leagueSlug(l) === newSlug);
+      if (clash) return toast("Lenkenavnet «" + newSlug + "» brukes allerede av «" + clash.name + "». Velg et annet lenkenavn.", "err");
       const lost = Object.values(S.results).filter((r) => r.round > D.rounds.length || !D.races.find((x) => x.key === r.race)).length;
-      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", logo: D.logo || "" };
+      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", slug: D.slug || "", logo: D.logo || "" };
       if (D.protests) { if (!D.protests.kinds.length) D.protests.kinds = ["Annet"]; patch.protests = D.protests; }
       const ok = await write(() => S.db.doc("leagues/" + L.id).update(patch), "Oppsettet er lagret.");
       // Oppdater ligaen i minnet med en gang, ellers bygges skjemaet på nytt fra de gamle verdiene
