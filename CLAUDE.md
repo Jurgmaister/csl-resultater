@@ -37,7 +37,7 @@ fra «Glemt passord?»-lenken tapt. Arrangører lager kontoer for andre med en e
 
 ## Databasen
 
-Tabeller: `leagues` (navn + `config` jsonb med runder, løp, poengskala, divisjoner, logo),
+Tabeller: `leagues` (navn + `config` jsonb med runder, løp, poengskala, divisjoner, logo, `stStyle` = stil på standings-tabellen: "" standard, "A" linjer, "B" annenhver runde med farge, "C" som B + uthevet total og faste navn; bare nettsiden, ikke eksport),
 `drivers`, `results` (`rid` = `r{runde}-{løpsnøkkel}`, f.eks. `r1-H`; rader, straff, halve poeng og
 løpstid i `data` jsonb) og `admins` (e-post for arrangører).
 Alle kan lese. Bare innloggede som står i `admins` (sjekkes med `is_admin()`) kan skrive.

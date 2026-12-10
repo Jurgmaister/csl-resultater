@@ -114,6 +114,27 @@ table.grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .grid td.drop,.legend .drop{text-decoration:line-through;color:var(--muted);font-style:italic}
 .grid tr.isdq td{color:var(--bad)}
 .st td.num{min-width:44px}
+/* Standings-stil (Oppsett → Visning): A linjer, B annenhver runde med farge, C som B + uthevet total og faste navn */
+:root{--rtint:rgba(40,90,190,.07);--rhead:#e6edf8;--rline:#9aa2b1}
+:root[data-theme="dark"]{--rtint:rgba(110,159,240,.11);--rhead:#1f2a3d;--rline:#5b6372}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--rtint:rgba(110,159,240,.11);--rhead:#1f2a3d;--rline:#5b6372}}
+.sty-A .grid th.grp,.sty-A .grid .rs,.sty-A .grid .tot{border-left:2px solid var(--rline)}
+.sty-A .grid .ls{border-left:1px dashed var(--line)}
+.sty-B .grid th.grp,.sty-B .grid .rs,.sty-C .grid th.grp,.sty-C .grid .rs{border-left:2px solid var(--rline)}
+.sty-B .grid .tot{border-left:2px solid var(--rline)}
+.sty-B .grid td.r1:not(.p1):not(.p2):not(.p3),.sty-C .grid td.r1:not(.p1):not(.p2):not(.p3){background-image:linear-gradient(var(--rtint),var(--rtint))}
+.sty-B .grid th.r1,.sty-C .grid th.r1{background:var(--rhead)}
+.sty-C .grid th.grp{border-top:3px solid var(--accent)}
+.sty-C .grid th.grp.r1{border-top-color:#6e9ff0}
+.sty-C .grid .tot{border-left:3px solid var(--accent)}
+.sty-C .grid td.tot{background-image:linear-gradient(var(--accent-soft),var(--accent-soft));font-size:16px}
+.sty-C .grid .pos{box-sizing:border-box;width:44px;min-width:44px;max-width:44px}
+.sty-C .grid td.pos,.sty-C .grid td.name,.sty-C .grid th.stk{position:sticky;z-index:2}
+.sty-C .grid th.stk{z-index:3}
+.sty-C .grid .pos{left:0}.sty-C .grid td.name,.sty-C .grid th.name{left:44px;box-shadow:4px 0 6px -4px rgba(0,0,0,.35)}
+.sty-C .grid td.pos,.sty-C .grid td.name{background-color:var(--surface)}
+.sty-C .grid tbody tr:nth-child(even) td.pos,.sty-C .grid tbody tr:nth-child(even) td.name{background-color:color-mix(in srgb,var(--surface2) 70%,var(--surface))}
+.sty-C .grid tbody tr:hover td.pos,.sty-C .grid tbody tr:hover td.name{background-color:var(--accent-soft)}
 .div{display:inline-block;min-width:22px;padding:1px 6px;border-radius:10px;font-weight:700;font-size:12px;background:var(--surface2);border:1px solid var(--line)}
 .div.d2{background:var(--d2-soft);color:var(--d2);border-color:transparent}
 .tag{font-size:11px;font-weight:700;background:var(--accent-soft);color:var(--accent);padding:1px 6px;border-radius:8px;text-transform:uppercase;letter-spacing:.05em}
@@ -276,11 +297,11 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 <main class="wrap" id="view"></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=2026-12-10g"></script>
+<script src="js/config.js?v=2026-12-10h"></script>
 <script>const CSL_LOGO = "assets/csl-logo.jpg"; document.getElementById("brandLogo").src = CSL_LOGO;</script>
-<script src="js/core.js?v=2026-12-10g"></script>
-<script src="js/export.js?v=2026-12-10g"></script>
-<script src="js/data.js?v=2026-12-10g"></script>
-<script src="js/app.js?v=2026-12-10g"></script>
+<script src="js/core.js?v=2026-12-10h"></script>
+<script src="js/export.js?v=2026-12-10h"></script>
+<script src="js/data.js?v=2026-12-10h"></script>
+<script src="js/app.js?v=2026-12-10h"></script>
 </body>
 </html>

@@ -285,8 +285,10 @@
       ${S.canWrite ? `<button class="btn primary" data-act="tab" data-v="import">Importer første løp</button>` : ""}</div>`;
     const keys = m.st.keys;
     const nRace = (L.races || []).length;
-    const thG = (L.rounds || []).map((rd, i) => `<th colspan="${nRace}" class="grp">${esc(rd.track || "Runde " + (i + 1))}</th>`).join("");
-    const thR = keys.map((k) => `<th class="num">${esc(k.label)}</th>`).join("");
+    const sty = ["A", "B", "C"].includes(L.stStyle) ? L.stStyle : "";
+    const rc = (k, i) => " r" + ((k.round - 1) % 2) + (i % nRace === 0 ? " rs" : " ls");
+    const thG = (L.rounds || []).map((rd, i) => `<th colspan="${nRace}" class="grp r${i % 2}">${esc(rd.track || "Runde " + (i + 1))}</th>`).join("");
+    const thR = keys.map((k, i) => `<th class="num${rc(k, i)}">${esc(k.label)}</th>`).join("");
     const divCol = mode === "all" && L.d2 && L.d2.enabled;
     const pOn = protestsOn(L);
     const open = pOn ? S.protests.filter(isOpen) : [];
@@ -304,10 +306,10 @@
       const nPen = pc.filter((p) => p.decision.outcome === "pen").length, nWarn = pc.length - nPen;
       return `<tr>
         <td class="pos">${r.pos}</td><td class="name">${esc(r.name)}</td>${divCol ? `<td class="num"><span class="div d${r.div || 1}">${r.div || 1}</span></td>` : ""}
-        ${keys.map((k) => { const c = r.cells[k.id]; if (!c) return `<td class="num"></td>`;
+        ${keys.map((k, i) => { const c = r.cells[k.id]; if (!c) return `<td class="num${rc(k, i)}"></td>`;
           const pp = c.pp || [];
           const op = open.filter((p) => p.round + "" === k.round + "" && p.race === k.race && isAccused(p, r.key));
-          const cls = [c.dq ? "dsq" : c.rank <= 3 ? "p" + c.rank : "", c.dropped ? "drop" : "", pp.length ? "cellmark" : "", op.length ? "cellopen" : ""].join(" ");
+          const cls = [rc(k, i).trim(), c.dq ? "dsq" : c.rank <= 3 ? "p" + c.rank : "", c.dropped ? "drop" : "", pp.length ? "cellmark" : "", op.length ? "cellopen" : ""].join(" ");
           const tip = [c.dq ? "Diskvalifisert" : c.rank ? c.rank + ". plass" : "", ...pp.map((x) => penShort(x) + " · Sak #" + x.case), ...op.map((p) => "Protest til behandling · Sak #" + p.no)].filter(Boolean).join("\n");
           const inner = c.dq ? "DSQ" : fmtPts(c.pts);
           const caseNo = pp.length ? pp[0].case : op.length ? op[0].no : null;
@@ -320,8 +322,8 @@
       ${decided.slice().sort((a, b) => b.round - a.round || b.no - a.no).map((p) => `<tr><td>R${p.round} ${esc(raceLabel(L, p.race))}</td><td>${caseLink(p.no, "#" + p.no)}</td>
         <td class="name">${esc(decDriverName(p))}</td><td>${outcomePill(p.decision)}${p.decision.outcome === "pen" && !p.decision.apply ? ` <span class="muted small">ikke i resultatet</span>` : ""}</td>
         <td class="muted">${esc(p.kind || "")}</td><td class="muted">${fmtDate(p.decision.at)}</td></tr>`).join("")}</tbody></table></div></section>` : "";
-    return head + banner + `<div class="tablewrap"><table class="grid st">
-      <thead><tr><th rowspan="2" class="pos">Pos</th><th rowspan="2">Fører</th>${divCol ? `<th rowspan="2" class="num">Div</th>` : ""}${thG}${pOn ? `<th rowspan="2" class="num" title="Straffer og advarsler fra protestsaker">Straff</th>` : ""}${cbOn ? `<th rowspan="2" class="num" title="Bonus for samme bil i alle løp">Fast bil</th>` : ""}<th rowspan="2" class="num">Total</th></tr><tr>${thR}</tr></thead>
+    return head + banner + `<div class="tablewrap${sty ? " sty-" + sty : ""}"><table class="grid st">
+      <thead><tr><th rowspan="2" class="pos stk">Pos</th><th rowspan="2" class="name stk">Fører</th>${divCol ? `<th rowspan="2" class="num">Div</th>` : ""}${thG}${pOn ? `<th rowspan="2" class="num" title="Straffer og advarsler fra protestsaker">Straff</th>` : ""}${cbOn ? `<th rowspan="2" class="num" title="Bonus for samme bil i alle løp">Fast bil</th>` : ""}<th rowspan="2" class="num tot">Total</th></tr><tr>${thR}</tr></thead>
       <tbody>${body}</tbody></table></div>
       <p class="legend"><span class="sw p1"></span>1. plass <span class="sw p2"></span>2. plass <span class="sw p3"></span>3. plass i løpet${+L.bestOf ? ` <span class="drop">00</span> ikke tellende` : ""}${pOn ? ` · <span class="cellmark demo">00</span> poeng endret av straff (trykk for sak) · <span class="cellopen demo">00</span> protest til behandling` : ""}${cbOn ? ` · Fast bil: <span class="cbs ok">Ligger an</span> samme bil i alle løp så langt, <span class="cbs lost">Mistet</span> byttet bil (hold over eller trykk for å se hvorfor)` : ""}</p>${seasonTab}`;
   }
@@ -1053,7 +1055,7 @@
       <div class="row"><button class="btn sm" data-act="copyNewAcc">Kopier innlogging</button><button class="btn sm ghost" data-act="hideNewAcc">Ferdig</button></div></div>`;
   }
   function viewSetup(L) {
-    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, ...(L.carBonus || {}) }, logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
+    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, ...(L.carBonus || {}) }, stStyle: L.stStyle || "", logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     if (!S.admins && !S.adminsLoading) { S.adminsLoading = true; DATA.listAdmins().then((a) => { S.admins = a; S.adminsLoading = false; softRender(); }).catch(() => { S.adminsLoading = false; }); }
@@ -1110,6 +1112,9 @@
         <label class="chk"><input type="checkbox" ${D.carBonus.enabled ? "checked" : ""} data-dr="carBonus.enabled" /> Bonuspoeng for fast bil</label>
         ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonuspoeng</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label><label class="fld inline"><span>Minste antall løp (0 = ingen grense)</span><input type="number" min="0" step="1" value="${+D.carBonus.min || 0}" data-dr="carBonus.min" class="num" /></label>` : ""}
         <p class="muted small">Bonusen gis én gang, når alle løp i sesongen er importert, til førere som har brukt samme bil i alle løp de kjørte. Bilen i førerens første løp er den faste bilen. Å stå over løp gjør ikke noe, men den som bytter bil, mister bonusen. Med minste antall løp må føreren også ha kjørt minst så mange løp. Den som ikke lenger kan nå det, mister bonusen. Standings viser etter hvert løp hvem som ligger an og hvem som har mistet den. Bonusen legges til totalen i standings og eksportene.</p></section>
+      <section class="panel"><h3>Visning</h3>
+        <label class="fld inline"><span>Stil på standings</span><select data-dr="stStyle">${[["", "Standard"], ["A", "A: Linjer mellom runder"], ["B", "B: Annenhver runde med farge"], ["C", "C: Farge, uthevet total og faste navn"]].map(([v, t]) => `<option value="${v}" ${(D.stStyle || "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <p class="muted small">Gjelder bare tabellen på nettsiden, ikke eksportene. A: tydelig linje mellom hver runde og stiplet linje mellom løpene. B: hver andre runde får svak farge. C: som B, med uthevet total, og plass og navn står fast når man blar sidelengs.</p></section>
       <section class="panel"><h3>Divisjoner</h3>
         <label class="chk"><input type="checkbox" ${D.d2.enabled ? "checked" : ""} data-dr="d2.enabled" /> Egen tabell for Division 2</label>
         <label class="fld"><span>Navn på divisjonen</span><input value="${esc(D.d2.name || "Division 2")}" data-dr="d2.name" /></label>
@@ -1288,7 +1293,7 @@
       if (!D.name.trim()) return toast("Serien må ha et navn.", "err");
       if (!D.scale.length) return toast("Poengskalaen er tom. Skriv inn poeng skilt med komma.", "err");
       const lost = Object.values(S.results).filter((r) => r.round > D.rounds.length || !D.races.find((x) => x.key === r.race)).length;
-      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0) }, logo: D.logo || "" };
+      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0) }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", logo: D.logo || "" };
       if (D.protests) { if (!D.protests.kinds.length) D.protests.kinds = ["Annet"]; patch.protests = D.protests; }
       const ok = await write(() => S.db.doc("leagues/" + L.id).update(patch), "Oppsettet er lagret.");
       // Oppdater ligaen i minnet med en gang, ellers bygges skjemaet på nytt fra de gamle verdiene
@@ -1450,7 +1455,7 @@
     if (f.dataset.form === "newLeague") {
       const name = $("#nlName").value.trim(); if (!name) return;
       const L = league(); const copy = $("#nlCopy") && $("#nlCopy").checked && L;
-      const base = copy ? { races: L.races, rounds: (L.rounds || []).map(() => ({ track: "", date: "" })), scale: L.scale, d2: L.d2, bestOf: L.bestOf || 0, carBonus: L.carBonus || null, logo: L.logo || "" } : CORE.cslTemplate();
+      const base = copy ? { races: L.races, rounds: (L.rounds || []).map(() => ({ track: "", date: "" })), scale: L.scale, d2: L.d2, bestOf: L.bestOf || 0, carBonus: L.carBonus || null, stStyle: L.stStyle || "", logo: L.logo || "" } : CORE.cslTemplate();
       const ref = S.db.collection("leagues").doc();
       const ok = await write(() => ref.set({ ...base, name }), "Ligaen er opprettet.");
       if (ok) { S.leagues = await DATA.loadLeagues(); S.newLeague = false; S.tab = "setup"; selectLeague(ref.id); }
