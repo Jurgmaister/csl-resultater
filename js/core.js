@@ -246,7 +246,7 @@ const CORE = (() => {
   /** Bonus for fast bil: { enabled, pts } fra league.carBonus, eller null når den er av. */
   function carBonusOf(league) {
     const b = league && league.carBonus;
-    return b && b.enabled && +b.pts > 0 ? { pts: +b.pts } : null;
+    return b && b.enabled && +b.pts > 0 ? { pts: +b.pts, min: Math.max(0, parseInt(b.min, 10) || 0) } : null;
   }
   /** Bonus for fast bil: gis én gang når alle løp i sesongen er kjørt, til førere som har brukt samme bil i alle løp de kjørte
       (løp de sto over teller ikke).
@@ -267,14 +267,21 @@ const CORE = (() => {
         if (seen.has(key)) continue;
         seen.add(key);
         let s = map.get(key);
-        if (!s) { map.set(key, { state: "ok", car: r.car || "", carN: c, from: lbl(k) }); continue; }
+        if (!s) { map.set(key, { state: "ok", car: r.car || "", carN: c, from: lbl(k), n: 1 }); continue; }
+        s.n++;
         if (s.state !== "ok" || !c) continue;
         if (!s.carN) { s.carN = c; s.car = r.car; continue; }
         if (c !== s.carN) { s.state = "lost"; s.why = "Byttet fra " + s.car + " til " + r.car + " i " + lbl(k); }
       }
     });
+    // Minste antall løp (cb.min, 0 = ingen grense): mistet når føreren ikke lenger kan nå det med løpene som er igjen.
+    const left = all.length - played.length;
+    for (const s of map.values()) {
+      s.need = Math.max(0, cb.min - s.n);
+      if (s.state === "ok" && s.need > left) { s.state = "lost"; s.why = "Kjørte " + s.n + " løp, minst " + cb.min + " kreves" + (left ? " (" + left + " igjen)" : ""); }
+    }
     if (done) for (const s of map.values()) if (s.state === "ok") s.state = "won";
-    return { on: true, pts: cb.pts, done, played: played.length, map };
+    return { on: true, pts: cb.pts, min: cb.min, done, played: played.length, map };
   }
 
   function computeRace(result, league, drivers, extra) {

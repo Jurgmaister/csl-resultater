@@ -62,7 +62,7 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
   eller DSQ. DSQ flytter de bak opp en plass.
 - Vinneren viser total løpstid: kolonnen «Race Time» hvis filen har den, ellers snittid × runder, eller
   tid lagt inn manuelt.
-- Bonus for fast bil (`leagues.config.carBonus` = `{enabled, pts}`, valgfritt): `pts` gis én gang, når alle løp i
+- Bonus for fast bil (`leagues.config.carBonus` = `{enabled, pts, min}`, valgfritt; `min` = minste antall løp, 0 = ingen grense, «lost» når det ikke lenger kan nås): `pts` gis én gang, når alle løp i
   sesongen har resultat, til førere som har brukt samme bil i alle løp de kjørte (bilen i første løp; løp de sto over teller ikke; sammenlignet på bilnavnet). `CORE.carBonusStatus`
   sjekker etter hvert løp: «ok» (ligger an), «lost» (byttet bil, med `why`) og «won». Legges til
   `total` i `computeStandings` (`row.bonus`, `row.car`), utenom tellende løp. Ikke i poengene per løp.
