@@ -656,7 +656,7 @@
     return head + `<form data-form="protest" class="formgrid">
         ${leagueSel}
         <label class="fld s4"><span>Løp</span><select id="pfRid" data-chg="pform.rid" required>${keys.length ? keys.map((x) => `<option value="${x.id}" ${sel(x.id, F.rid)}>${esc(x.name)}</option>`).join("") : `<option value="">Ingen løp med resultat ennå</option>`}</select></label>
-        <label class="fld s4"><span>Din fører</span><select id="pfBy" data-chg="pform.by" required><option value="">Velg deg selv…</option>${S.canSteward ? `<optgroup label="Arrangør / steward">${RC.map((x) => `<option value="${x}" ${sel(x, F.by)}>${x}</option>`).join("")}</optgroup><optgroup label="Førere">` : ""}${drv.map((d) => opt(d, F.by)).join("")}${S.canSteward ? "</optgroup>" : ""}</select></label>
+        <label class="fld s4"><span>Protest av</span><select id="pfBy" data-chg="pform.by" required><option value="">Velg…</option>${S.canSteward ? `<optgroup label="Arrangør / steward">${RC.map((x) => `<option value="${x}" ${sel(x, F.by)}>${x}</option>`).join("")}</optgroup><optgroup label="Førere">` : ""}${drv.map((d) => opt(d, F.by)).join("")}${S.canSteward ? "</optgroup>" : ""}</select></label>
         <label class="chk s4"><input type="checkbox" data-chg="pform.multi" ${F.multi ? "checked" : ""} /> Gjelder protesten flere førere?</label>
         ${F.multi ? `<div class="fld s4"><span>Protest mot (kryss av alle det gjelder)</span><div class="wholist">${drv.filter((d) => d.id !== F.by).map((d) => `<label class="chk"><input type="checkbox" data-chg="pform.ag" data-id="${esc(d.id)}" ${F.ags.includes(d.id) ? "checked" : ""} /> ${d.num ? "#" + esc(d.num) + " " : ""}${esc(d.name)}</label>`).join("")}</div><span class="hint">${F.ags.length} valgt. Stewards avgjør saken samlet og velger hvem som eventuelt får straff.</span></div>`
           : `<label class="fld s4"><span>Protest mot</span><select id="pfAgainst" data-chg="pform.against" required><option value="">Velg fører…</option>${drv.map((d) => opt(d, F.against, F.by)).join("")}</select></label>`}
@@ -1350,7 +1350,7 @@
         lap: val("pfLap"), replay: val("pfReplay"), descr: val("pfDescr"), video: val("pfVideo") });
       const k = CORE.raceKeys(L).find((x) => x.id === F.rid);
       if (!k) return toast("Velg løpet.", "err");
-      if (!F.by) return toast("Velg deg selv under «Din fører».", "err");
+      if (!F.by) return toast("Velg hvem protesten er fra under «Protest av».", "err");
       const isRC = S.canSteward && RC.includes(F.by);
       const ags = F.multi ? (F.ags || []).slice() : F.against ? [F.against] : [];
       if (!ags.length) return toast(F.multi ? "Kryss av minst én fører du protesterer mot." : "Velg føreren du protesterer mot.", "err");
