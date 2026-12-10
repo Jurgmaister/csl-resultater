@@ -248,19 +248,40 @@ const CORE = (() => {
     const b = league && league.carBonus;
     return b && b.enabled && +b.pts > 0 ? { pts: +b.pts } : null;
   }
-  /** Fast bil per fører (nøkkel = norm(navn)): { car, round } fra det første løpet føreren kjørte, i rekkefølgen runde/løp.
-      Bonus gis først fra runden etter (alle løp i den første runden er uten bonus). */
-  function fixedCars(league, results) {
-    const cars = new Map();
-    for (const k of raceKeys(league)) {
-      const res = results && results[k.id]; if (!res) continue;
-      for (const r of res.rows || []) { const key = norm(r.name), c = carNorm(r.car); if (c && !cars.has(key)) cars.set(key, { car: c, round: k.round }); }
-    }
-    return cars;
+  /** Bonus for fast bil: gis én gang når alle løp i sesongen er kjørt, til førere som har kjørt ALLE løp med samme bil.
+      Sjekkes etter hvert løp. Gir { on, pts, done, played, map } der map: nøkkel (norm(navn)) →
+      { state: "ok" (ligger an) | "won" (fått bonus) | "lost" (mistet), car, why }. */
+  function carBonusStatus(league, results) {
+    const cb = carBonusOf(league);
+    const all = raceKeys(league);
+    const played = all.filter((k) => results && results[k.id]);
+    const done = all.length > 0 && played.length === all.length;
+    const map = new Map();
+    if (!cb) return { on: false, pts: 0, done, played: played.length, map };
+    const lbl = (k) => "R" + k.round + " " + k.label;
+    played.forEach((k, i) => {
+      const seen = new Set();
+      for (const r of results[k.id].rows || []) {
+        const key = norm(r.name), c = carNorm(r.car);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        let s = map.get(key);
+        if (!s) {
+          s = i === 0 ? { state: "ok", car: r.car || "", carN: c } : { state: "lost", car: r.car || "", carN: c, why: "Kjørte ikke " + lbl(played[0]) };
+          map.set(key, s);
+          continue;
+        }
+        if (s.state !== "ok" || !c) continue;
+        if (!s.carN) { s.carN = c; s.car = r.car; continue; }
+        if (c !== s.carN) { s.state = "lost"; s.why = "Byttet til " + r.car + " i " + lbl(k); }
+      }
+      for (const [key, s] of map) if (s.state === "ok" && !seen.has(key)) { s.state = "lost"; s.why = "Kjørte ikke " + lbl(k); }
+    });
+    if (done) for (const s of map.values()) if (s.state === "ok") s.state = "won";
+    return { on: true, pts: cb.pts, done, played: played.length, map };
   }
 
-  /** cars: fixedCars(...) for bonus for fast bil (league.carBonus). Uten cars gis ingen bonus. */
-  function computeRace(result, league, drivers, extra, cars) {
+  function computeRace(result, league, drivers, extra) {
     const scale = league.scale || defaultScale();
     const half = result.half ? 0.5 : 1;
     const pen = result.pen || {};
@@ -293,15 +314,6 @@ const CORE = (() => {
         r.d2pts = r.zero ? 0 : round2(scaleVal(scale, own ? k : c) * half - r.ded);
       } else { r.d2pos = null; r.d2pts = null; }
     }
-    const cb = carBonusOf(league);
-    const round = +((/^r(\d+)-/.exec(result.id || result.rid || "") || [])[1]) || 0;
-    if (cb && cars && round) for (const r of rows) {
-      const f = cars.get(r.key);
-      if (r.dq || r.zero || !f || round <= f.round || f.car !== carNorm(r.car)) continue;
-      r.cb = round2(cb.pts * half);
-      r.pts = round2(r.pts + r.cb);
-      if (r.d2pts != null) r.d2pts = round2(r.d2pts + r.cb);
-    }
     return rows;
   }
 
@@ -330,7 +342,7 @@ const CORE = (() => {
     if (rid) {
       const res = results[rid]; if (!res) throw new Error("Fant ikke løpet.");
       for (const r of res.rows || []) { const key = norm(r.name); if (r.club) club.set(key, r.club); if (r.cust) cust.set(key, r.cust); }
-      rows = computeRace(res, league, drivers, extraByRid && extraByRid[rid], fixedCars(league, results)).map((r) => { const d = drivers.get(r.key); return { key: r.key, name: d ? d.name : r.name, pts: r.pts || 0 }; });
+      rows = computeRace(res, league, drivers, extraByRid && extraByRid[rid]).map((r) => { const d = drivers.get(r.key); return { key: r.key, name: d ? d.name : r.name, pts: r.pts || 0 }; });
     } else {
       rows = computeStandings(league, results, driverList, "all", extraByRid).rows.map((r) => ({ key: r.key, name: r.name, pts: r.total }));
       const seen = new Set(rows.map((r) => r.key));
@@ -360,11 +372,11 @@ const CORE = (() => {
     const drivers = new Map(driverList.map((d) => [norm(d.name), d]));
     const keys = raceKeys(league);
     const table = new Map();
-    const cars = fixedCars(league, results);
+    const bonus = carBonusStatus(league, results);
     for (const k of keys) {
       const res = results[k.id];
       if (!res) continue;
-      for (const r of computeRace(res, league, drivers, extraByRid && extraByRid[k.id], cars)) {
+      for (const r of computeRace(res, league, drivers, extraByRid && extraByRid[k.id])) {
         const pts = mode === "d2" ? r.d2pts : r.pts;
         const rank = mode === "d2" ? r.d2pos : r.cpos;
         if (mode === "d2" && r.d2pos == null && !(r.dq && r.div === 2)) continue;
@@ -372,7 +384,7 @@ const CORE = (() => {
           const drv = drivers.get(r.key);
           table.set(r.key, { key: r.key, name: drv ? drv.name : r.name, num: drv && drv.num ? drv.num : r.num, div: drv ? drv.div : r.div, cells: {} });
         }
-        table.get(r.key).cells[k.id] = { pts: r.dq ? 0 : pts ?? 0, rank, dq: r.dq, zero: r.zero, pp: r.pp, cb: r.cb || 0 };
+        table.get(r.key).cells[k.id] = { pts: r.dq ? 0 : pts ?? 0, rank, dq: r.dq, zero: r.zero, pp: r.pp };
       }
     }
     const best = +league.bestOf || 0;
@@ -381,6 +393,9 @@ const CORE = (() => {
       list.sort((a, b) => b.pts - a.pts);
       if (best > 0 && list.length > best) list.slice(best).forEach((x) => (d.cells[x.id].dropped = true));
       d.total = round2(list.filter((x) => !d.cells[x.id].dropped).reduce((s, x) => s + x.pts, 0));
+      d.car = bonus.on ? bonus.map.get(d.key) || null : null;
+      d.bonus = d.car && d.car.state === "won" ? bonus.pts : 0;
+      d.total = round2(d.total + d.bonus);
       d.sorted = list.map((x) => x.pts);
       d.wins = keys.filter((k) => d.cells[k.id] && d.cells[k.id].rank === 1).length;
       d.starts = list.length;
@@ -395,7 +410,7 @@ const CORE = (() => {
       return a.name.localeCompare(b.name, "nb");
     });
     rows.forEach((r, i) => (r.pos = i + 1));
-    return { keys, rows };
+    return { keys, rows, bonus };
   }
 
   function cslTemplate() {
@@ -465,7 +480,7 @@ const CORE = (() => {
     return base.getTime() + (+cfg.deadlineH || 0) * 3600000;
   }
 
-  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, fixedCars, carBonusOf, clubKey, clubsFrom, raceKeys,
+  return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, carBonusStatus, carBonusOf, clubKey, clubsFrom, raceKeys,
            cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, protestPens, protestDeadline };
 })();
 if (typeof module !== "undefined") module.exports = CORE;

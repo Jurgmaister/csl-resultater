@@ -241,11 +241,13 @@
     const columns = [{ label: "Pos", w: 44, align: "c", bold: true }, { label: "Driver", w: 210, align: "l", bold: true }];
     if (mode === "all" && L.d2 && L.d2.enabled) columns.push({ label: "Div", w: 40, align: "c" });
     keys.forEach((k) => columns.push({ label: k.label, w: 50, align: "c" }));
+    const bCol = st.bonus.on && st.bonus.done;
+    if (bCol) columns.push({ label: "Bonus", w: 50, align: "c" });
     columns.push({ label: "Total", w: 66, align: "r", bold: true });
-    const lead = columns.length - keys.length - 1;
+    const lead = columns.length - keys.length - (bCol ? 2 : 1);
     const groups = [{ label: "", span: lead }];
     (L.rounds || []).forEach((rd, i) => groups.push({ label: rd.track || "Round " + (i + 1), span: (L.races || []).length }));
-    groups.push({ label: "", span: 1 });
+    groups.push({ label: "", span: bCol ? 2 : 1 });
     const rows = [], styles = [];
     st.rows.forEach((r) => {
       const row = [r.pos, r.name];
@@ -256,6 +258,7 @@
         row.push(c ? (c.dq ? "DSQ" : c.zero ? fmtPtsNum(c.pts) : fmtPtsNum(c.pts)) : "");
         sty.push(c ? { rank: c.dq ? null : c.rank <= 3 ? c.rank : null, muted: !!c.dropped } : {});
       });
+      if (bCol) { row.push(r.bonus ? fmtPtsNum(r.bonus) : ""); sty.push({}); }
       row.push(fmtPtsNum(r.total)); sty.push({ bold: true });
       rows.push(row); styles.push(sty);
     });
@@ -276,7 +279,7 @@
         <button class="${mode === "all" ? "on" : ""}" data-act="stMode" data-v="all">Totalt</button>
         <button class="${mode === "d2" ? "on" : ""}" data-act="stMode" data-v="d2">${esc(d2n)}</button></div>` : "";
     const head = `<div class="viewhead"><div><h2>${esc(m.title)}</h2>
-      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}${CORE.carBonusOf(L) ? ` · ${fmtPts(CORE.carBonusOf(L).pts)} bonuspoeng per løp for fast bil` : ""}</p></div>
+      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}${m.st.bonus.on ? ` · ${fmtPts(m.st.bonus.pts)} bonuspoeng for samme bil i alle løp${m.st.bonus.done ? " (lagt til)" : ", gis når alle løp er kjørt"}` : ""}</p></div>
       <div class="tools">${seg}${exportBar("st")}</div></div>`;
     if (!m.st.rows.length) return head + `<div class="empty"><h3>Ingen resultater ennå</h3><p class="muted">Standings fylles ut så snart første løp er importert.</p>
       ${S.canWrite ? `<button class="btn primary" data-act="tab" data-v="import">Importer første løp</button>` : ""}</div>`;
@@ -289,6 +292,13 @@
     const open = pOn ? S.protests.filter(isOpen) : [];
     const decided = pOn ? S.protests.filter((p) => isDone(p) && p.decision && ["pen", "warn"].includes(p.decision.outcome)) : [];
     const penCount = (key) => decided.filter((p) => CORE.norm(decDriverName(p)) === key);
+    const cbOn = m.st.bonus.on;
+    const carCell = (r) => {
+      const c = r.car; if (!c) return "";
+      if (c.state === "won") return `<span class="cbs won" title="Samme bil i alle løp: ${esc(c.car)}">+${fmtPts(r.bonus)}</span>`;
+      const msg = c.state === "ok" ? `${r.name}: samme bil i alle løp så langt (${c.car})` : `${r.name}: ${c.why || "mistet bonusen"}`;
+      return `<button class="cbs ${c.state}" data-act="cbWhy" data-msg="${esc(msg)}" title="${esc(msg)}">${c.state === "ok" ? "Ligger an" : "Mistet"}</button>`;
+    };
     const body = m.st.rows.map((r) => {
       const pc = penCount(r.key);
       const nPen = pc.filter((p) => p.decision.outcome === "pen").length, nWarn = pc.length - nPen;
@@ -303,7 +313,7 @@
           const caseNo = pp.length ? pp[0].case : op.length ? op[0].no : null;
           return `<td class="num ${cls}" title="${esc(tip)}">${caseNo ? `<button class="cellbtn" data-act="openCase" data-no="${caseNo}" aria-label="${esc(tip)}">${inner}</button>` : inner}</td>`; }).join("")}
         ${pOn ? `<td class="num">${pc.length ? `<button class="linkbtn sm" data-act="pFilterDrv" data-name="${esc(r.name)}" title="${nPen} straff, ${nWarn} advarsel">${nPen ? nPen : ""}${nWarn ? ` <span class="badge">${nWarn} adv.</span>` : ""}</button>` : `<span class="muted">–</span>`}</td>` : ""}
-        <td class="num tot">${fmtPts(r.total)}</td></tr>`; }).join("");
+        ${cbOn ? `<td class="num">${carCell(r)}</td>` : ""}<td class="num tot">${fmtPts(r.total)}</td></tr>`; }).join("");
     const banner = open.length ? `<div class="status prov"><b>Foreløpig</b><span>${open.length === 1 ? "1 protest er" : open.length + " protester er"} til behandling (${open.map((p) => caseLink(p.no)).join(", ")}). Standings blir endelige når sakene er avgjort.</span></div>` : "";
     const seasonTab = decided.length ? `<section class="panel" style="margin-top:14px"><div class="viewhead" style="margin-bottom:6px"><h3 style="margin:0">Straffer og advarsler i sesongen</h3><span class="muted small">Alle avgjørelser med lenke til saken</span></div>
       <div class="tablewrap"><table class="grid pentab"><thead><tr><th>Løp</th><th>Sak</th><th>Fører</th><th>Straff</th><th>Hendelse</th><th>Avgjort</th></tr></thead><tbody>
@@ -311,9 +321,9 @@
         <td class="name">${esc(decDriverName(p))}</td><td>${outcomePill(p.decision)}${p.decision.outcome === "pen" && !p.decision.apply ? ` <span class="muted small">ikke i resultatet</span>` : ""}</td>
         <td class="muted">${esc(p.kind || "")}</td><td class="muted">${fmtDate(p.decision.at)}</td></tr>`).join("")}</tbody></table></div></section>` : "";
     return head + banner + `<div class="tablewrap"><table class="grid st">
-      <thead><tr><th rowspan="2" class="pos">Pos</th><th rowspan="2">Fører</th>${divCol ? `<th rowspan="2" class="num">Div</th>` : ""}${thG}${pOn ? `<th rowspan="2" class="num" title="Straffer og advarsler fra protestsaker">Straff</th>` : ""}<th rowspan="2" class="num">Total</th></tr><tr>${thR}</tr></thead>
+      <thead><tr><th rowspan="2" class="pos">Pos</th><th rowspan="2">Fører</th>${divCol ? `<th rowspan="2" class="num">Div</th>` : ""}${thG}${pOn ? `<th rowspan="2" class="num" title="Straffer og advarsler fra protestsaker">Straff</th>` : ""}${cbOn ? `<th rowspan="2" class="num" title="Bonus for samme bil i alle løp">Fast bil</th>` : ""}<th rowspan="2" class="num">Total</th></tr><tr>${thR}</tr></thead>
       <tbody>${body}</tbody></table></div>
-      <p class="legend"><span class="sw p1"></span>1. plass <span class="sw p2"></span>2. plass <span class="sw p3"></span>3. plass i løpet${+L.bestOf ? ` <span class="drop">00</span> ikke tellende` : ""}${pOn ? ` · <span class="cellmark demo">00</span> poeng endret av straff (trykk for sak) · <span class="cellopen demo">00</span> protest til behandling` : ""}</p>${seasonTab}`;
+      <p class="legend"><span class="sw p1"></span>1. plass <span class="sw p2"></span>2. plass <span class="sw p3"></span>3. plass i løpet${+L.bestOf ? ` <span class="drop">00</span> ikke tellende` : ""}${pOn ? ` · <span class="cellmark demo">00</span> poeng endret av straff (trykk for sak) · <span class="cellopen demo">00</span> protest til behandling` : ""}${cbOn ? ` · Fast bil: <span class="cbs ok">Ligger an</span> samme bil i alle løp så langt, <span class="cbs lost">Mistet</span> byttet bil eller sto over et løp (hold over eller trykk for å se hvorfor)` : ""}</p>${seasonTab}`;
   }
 
   function exportBar(kind) {
@@ -327,7 +337,7 @@
 
   /* ---------------- resultater ---------------- */
   function raceModel(L, res, mode) {
-    const rows = CORE.computeRace(res, L, driverMap(), pensByRid()[res.id], CORE.fixedCars(L, S.results));
+    const rows = CORE.computeRace(res, L, driverMap(), pensByRid()[res.id]);
     const d2on = L.d2 && L.d2.enabled;
     const d2n = (L.d2 && L.d2.name) || "Division 2";
     const list = mode === "d2" ? rows.filter((r) => r.d2pos != null || (r.dq && r.div === 2)) : rows;
@@ -417,7 +427,7 @@
         ${mode === "all" && d2on ? `<td class="num"><span class="div d${r.div}" title="Divisjon fra ${r.divSrc}">${r.div}</span></td>` : ""}
         <td class="car">${esc(r.car)}</td><td class="num">${r.start ?? ""}</td><td class="num mono ${(mode === "d2" ? r.d2pos : r.cpos) === 1 && res.raceTime ? "rtime" : ""}">${esc(gap(r))}${r.tpen && !r.dq ? ` <span class="muted small">(inkl. ${fmtPts(r.tpen)} s)</span>` : ""}</td>
         <td class="num">${r.led}</td><td class="num mono">${esc(r.best)}</td><td class="num">${r.laps}</td><td class="num">${r.inc}</td>
-        <td class="num tot">${fmtPts(pts)}${r.cb ? ` <span class="muted small" title="Inkludert bonus for fast bil">(inkl. ${fmtPts(r.cb)} bil)</span>` : ""}</td><td class="pen">${[...new Set((r.pp || []).map((x) => x.case))].map((no) => r.pp.filter((x) => x.case === no).map((x) => `<span class="penpill">${esc(penShort(x))}</span>`).join(" ") + " " + caseLink(no, "Sak #" + no)).join(" ")}${penCell(r)}</td></tr>`;
+        <td class="num tot">${fmtPts(pts)}</td><td class="pen">${[...new Set((r.pp || []).map((x) => x.case))].map((no) => r.pp.filter((x) => x.case === no).map((x) => `<span class="penpill">${esc(penShort(x))}</span>`).join(" ") + " " + caseLink(no, "Sak #" + no)).join(" ")}${penCell(r)}</td></tr>`;
     }).join("");
     const nDq = m.rows.filter((r) => r.dq).length, n2 = m.rows.filter((r) => r.div === 2).length;
     const dl = pOn ? CORE.protestDeadline(L, res.round) : null;
@@ -724,8 +734,7 @@
       formPens(D).forEach((x) => (next[res.id] = next[res.id] || []).push({ key: CORE.norm(name), t: x.t, v: x.v, case: p.no }));
     }
     const dm = driverMap();
-    const cars = CORE.fixedCars(L, S.results);
-    const a = CORE.computeRace(res, L, dm, base[res.id], cars), b = CORE.computeRace(res, L, dm, next[res.id], cars);
+    const a = CORE.computeRace(res, L, dm, base[res.id]), b = CORE.computeRace(res, L, dm, next[res.id]);
     const sa = CORE.computeStandings(L, S.results, S.drivers, "all", base), sb2 = CORE.computeStandings(L, S.results, S.drivers, "all", next);
     const changed = b.filter((r) => { const o = a.find((x) => x.key === r.key); return o && (o.cpos !== r.cpos || o.pts !== r.pts || o.dq !== r.dq); });
     if (!changed.length) return `<p class="muted small">Ingen endring i resultatet.</p>`;
@@ -1083,8 +1092,8 @@
         <label class="fld"><span>Poengskala fra 1. plass og nedover, skilt med komma</span><textarea rows="4" data-dr="scaleText">${esc(D.scale.join(", "))}</textarea></label>
         <label class="fld inline"><span>Tellende løp (0 = alle teller)</span><input type="number" min="0" value="${+D.bestOf || 0}" data-dr="bestOf" class="num" /></label>
         <label class="chk"><input type="checkbox" ${D.carBonus.enabled ? "checked" : ""} data-dr="carBonus.enabled" /> Bonuspoeng for fast bil</label>
-        ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonuspoeng per løp</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label>` : ""}
-        <p class="muted small">Bilen i runde 1, løp 1 er førerens faste bil. Fra runde 2 får føreren bonusen i hvert løp med den samme bilen. Ingen av løpene i runde 1 gir bonus. Kjørte føreren ikke runde 1, gjelder bilen i førerens første løp, og bonusen gis fra runden etter. Ingen bonus ved DSQ, DNF- eller DNS-straff. Løp med halve poeng gir halv bonus. Bonusen er med i poengene for løpet, i standings og i eksportene.</p></section>
+        ${D.carBonus.enabled ? `<label class="fld inline"><span>Bonuspoeng</span><input type="number" min="0" step="1" value="${+D.carBonus.pts || 0}" data-dr="carBonus.pts" class="num" /></label>` : ""}
+        <p class="muted small">Bonusen gis én gang, når alle løp i sesongen er importert, til førere som har kjørt alle løp med samme bil som i runde 1, løp 1. Den som står over et løp eller bytter bil, mister bonusen. Standings viser etter hvert løp hvem som ligger an og hvem som har mistet den. Bonusen legges til totalen i standings og eksportene.</p></section>
       <section class="panel"><h3>Divisjoner</h3>
         <label class="chk"><input type="checkbox" ${D.d2.enabled ? "checked" : ""} data-dr="d2.enabled" /> Egen tabell for Division 2</label>
         <label class="fld"><span>Navn på divisjonen</span><input value="${esc(D.d2.name || "Division 2")}" data-dr="d2.name" /></label>
@@ -1198,6 +1207,7 @@
       }, "Ligaen er slettet.");
       S.lid = null; S.tab = "standings";
     },
+    cbWhy: (b) => toast(b.dataset.msg),
     openCase: (b) => {
       const p = findCase(b.dataset.no); if (!p) return toast("Fant ikke sak #" + b.dataset.no + ".", "err");
       S.tab = "protests"; S.pv.mode = "case"; S.pv.id = p.id; S.reply = null; S.dec = null; render(); window.scrollTo(0, 0);
