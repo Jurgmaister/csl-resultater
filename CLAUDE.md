@@ -84,8 +84,8 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
 ## Design
 
 Eksportene følger CSL-designet: rød tittelstripe (#FC0003), grønn header (#8ED152), blå stripete rader,
-logo til venstre, gull/sølv/bronse for 1./2./3. plass i hvert løp. Selve nettsiden har eget mørkt/lyst
-tema i Barlow / Barlow Condensed.
+logo til venstre, gull/sølv/bronse for 1./2./3. plass i hvert løp. Selve nettsiden bruker alltid lyst tema
+(`data-theme="light"` på `<html>`, uansett nettleserens innstilling; de mørke fargetokenene ligger der fortsatt) i Barlow / Barlow Condensed.
 
 ## Arbeidsflyt
 
