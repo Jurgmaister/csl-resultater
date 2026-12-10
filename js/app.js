@@ -667,7 +667,7 @@
         ${isRC ? "" : `<label class="fld s2"><span>Ditt bilnummer</span><input id="pfByNum" data-chg="pform.byNum" value="${esc(F.byNum)}" inputmode="numeric" maxlength="10" /></label>`}
         ${F.multi ? "" : `<label class="fld s2"><span>Protestert bilnummer</span><input id="pfAgainstNum" data-chg="pform.againstNum" value="${esc(F.againstNum)}" inputmode="numeric" maxlength="10" /></label>`}
         <label class="fld s2"><span>Runde</span><input id="pfLap" data-chg="pform.lap" type="number" min="0" max="999" inputmode="numeric" value="${esc(F.lap)}" required /></label>
-        <label class="fld s2"><span>Replay-tid</span><input id="pfReplay" data-chg="pform.replay" class="mono" value="${esc(F.replay)}" placeholder="mm:ss" maxlength="20" required /></label>
+        <label class="fld s2"><span>Replay-tid (valgfritt)</span><input id="pfReplay" data-chg="pform.replay" class="mono" value="${esc(F.replay)}" placeholder="mm:ss" maxlength="20" /></label>
         <div class="s4 quota"><span>Protester igjen i runden: <b>${isRC ? "ingen grense eller frist for " + esc(F.by) : !F.by ? "velg fører" : q == null ? "…" : q + " av " + cfg.perRound}</b></span><span>Runde og replay-tid finner du i iRacing-replayen (klokken nederst).</span></div>
         <label class="fld s4"><span>Beskrivelse</span><textarea id="pfDescr" data-chg="pform.descr" maxlength="4000" required placeholder="Kort og saklig: hva skjedde, og hvem gjorde hva?">${esc(F.descr)}</textarea></label>
         <label class="fld s4"><span>Video${cfg.video === "req" ? "" : " (valgfritt)"}</span><input id="pfVideo" data-chg="pform.video" type="url" value="${esc(F.video)}" placeholder="https://youtu.be/…" ${cfg.video === "req" ? "required" : ""} maxlength="500" />
