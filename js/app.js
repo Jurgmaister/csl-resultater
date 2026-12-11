@@ -276,6 +276,16 @@
   }
 
   /* ---------------- standings ---------------- */
+  /** Klubb per fører (normalisert navn): lagret i league.clubs, ellers fra resultatfilen. */
+  function clubMap(L) {
+    const saved = L.clubs || {}, m = new Map();
+    const put = (name, cust, file) => { const k = CORE.norm(name); const c = saved[CORE.clubKey(cust, name)] || saved[CORE.clubKey(null, name)] || file || "";
+      if (c && (!m.has(k) || saved[CORE.clubKey(cust, name)])) m.set(k, c); };
+    Object.values(S.results).forEach((res) => (res.rows || []).forEach((r) => put(r.name, r.cust, r.club)));
+    S.drivers.forEach((d) => put(d.name, d.cust, ""));
+    return m;
+  }
+
   function standingsModel(L, mode) {
     const st = CORE.computeStandings(L, S.results, S.drivers, mode, pensByRid());
     const keys = st.keys;
@@ -342,11 +352,12 @@
       const msg = c.state === "ok" ? `${r.name}: samme bil i alle løp så langt (${c.car}), ${c.n} løp kjørt${c.need ? `, trenger ${c.need} til` : ""}` : `${r.name}: ${c.why || "mistet bonusen"}`;
       return `<button class="cbs ${c.state}" data-act="cbWhy" data-msg="${esc(msg)}" title="${esc(msg)}">${c.state === "ok" ? (r.bonus ? "+" + fmtPts(r.bonus) : "Ligger an") : "Mistet"}</button>`;
     };
+    const clubs = clubMap(L), clubCol = clubs.size > 0;
     const body = m.st.rows.map((r) => {
       const pc = penCount(r.key);
       const nPen = pc.filter((p) => p.decision.outcome === "pen").length, nWarn = pc.length - nPen;
       return `<tr>
-        <td class="pos">${r.pos}</td><td class="name">${esc(r.name)}</td>${divCol ? `<td class="num"><span class="div d${r.div || 1}">${r.div || 1}</span></td>` : ""}
+        <td class="pos">${r.pos}</td><td class="name">${esc(r.name)}</td>${clubCol ? `<td class="club">${esc(clubs.get(r.key) || clubs.get(CORE.norm(r.name)) || "")}</td>` : ""}${divCol ? `<td class="num"><span class="div d${r.div || 1}">${r.div || 1}</span></td>` : ""}
         ${keys.map((k, i) => { const c = r.cells[k.id]; if (!c) return `<td class="num${rc(k, i)}"></td>`;
           const pp = c.pp || [];
           const op = open.filter((p) => p.round + "" === k.round + "" && p.race === k.race && isAccused(p, r.key));
@@ -364,7 +375,7 @@
         <td class="name">${esc(decDriverName(p))}</td><td>${outcomePill(p.decision)}${p.decision.outcome === "pen" && !p.decision.apply ? ` <span class="muted small">ikke i resultatet</span>` : ""}</td>
         <td class="muted">${esc(p.kind || "")}</td><td class="muted">${fmtDate(p.decision.at)}</td></tr>`).join("")}</tbody></table></div></section>` : "";
     return head + banner + `<div class="tablewrap${sty ? " sty-" + sty : ""}"><table class="grid st">
-      <thead><tr><th rowspan="2" class="pos stk">Pos</th><th rowspan="2" class="name stk">Fører</th>${divCol ? `<th rowspan="2" class="num">Div</th>` : ""}${thG}${pOn ? `<th rowspan="2" class="num" title="Straffer og advarsler fra protestsaker">Straff</th>` : ""}${cbOn ? `<th rowspan="2" class="num" title="Bonus for samme bil i alle løp">Fast bil</th>` : ""}<th rowspan="2" class="num tot">Total</th></tr><tr>${thR}</tr></thead>
+      <thead><tr><th rowspan="2" class="pos stk">Pos</th><th rowspan="2" class="name stk">Fører</th>${clubCol ? `<th rowspan="2" class="club">Klubb</th>` : ""}${divCol ? `<th rowspan="2" class="num">Div</th>` : ""}${thG}${pOn ? `<th rowspan="2" class="num" title="Straffer og advarsler fra protestsaker">Straff</th>` : ""}${cbOn ? `<th rowspan="2" class="num" title="Bonus for samme bil i alle løp">Fast bil</th>` : ""}<th rowspan="2" class="num tot">Total</th></tr><tr>${thR}</tr></thead>
       <tbody>${body}</tbody></table></div>
       <p class="legend"><span class="sw p1"></span>1. plass <span class="sw p2"></span>2. plass <span class="sw p3"></span>3. plass i løpet${+L.bestOf ? ` <span class="drop">00</span> ikke tellende` : ""}${pOn ? ` · <span class="cellmark demo">00</span> poeng endret av straff (trykk for sak) · <span class="cellopen demo">00</span> protest til behandling` : ""}${cbOn ? ` · Fast bil: <span class="cbs ok">Ligger an</span> samme bil i alle løp så langt, <span class="cbs lost">Mistet</span> byttet bil (hold over eller trykk for å se hvorfor)` : ""}</p>${seasonTab}`;
   }
@@ -502,6 +513,7 @@
     const gap = gapFn(m.rows, mode, res);
     const pOn = protestsOn(L);
     const open = pOn ? S.protests.filter((p) => isOpen(p) && "r" + p.round + "-" + p.race === res.id) : [];
+    const clubs = clubMap(L), clubCol = clubs.size > 0 || list.some((r) => r.club);
     const body = list.map((r) => {
       const pos = mode === "d2" ? (r.dq ? "DSQ" : r.d2pos) : r.dq ? "DSQ" : r.cpos;
       const rk = mode === "d2" ? r.d2pos : r.cpos;
@@ -510,7 +522,7 @@
       const op = open.filter((p) => isAccused(p, r.key)).map((p) => `<button class="openpill" data-act="openCase" data-no="${p.no}" title="Protest til behandling mot føreren">Protest #${p.no}</button>`).join("");
       return `<tr class="${r.dq ? "isdq" : ""} ${r.pp && r.pp.length ? "hadpen" : ""}"><td class="pos ${!r.dq && rk <= 3 ? "p" + rk : ""}">${pos}</td>
         ${mode === "d2" ? `<td class="num muted">${r.dq ? "" : r.cpos}</td>` : ""}
-        <td class="num">${esc(r.num)}</td><td class="name">${esc(r.name)}${mv}${op}</td>
+        <td class="num">${esc(r.num)}</td><td class="name">${esc(r.name)}${mv}${op}</td>${clubCol ? `<td class="club">${esc(clubs.get(CORE.norm(r.name)) || r.club || "")}</td>` : ""}
         ${mode === "all" && d2on ? `<td class="num"><span class="div d${r.div}" title="Divisjon fra ${r.divSrc}">${r.div}</span></td>` : ""}
         <td class="car">${esc(r.car)}</td><td class="num">${r.start ?? ""}</td><td class="num mono ${(mode === "d2" ? r.d2pos : r.cpos) === 1 && res.raceTime ? "rtime" : ""}">${esc(gap(r))}${r.tpen && !r.dq ? ` <span class="muted small">(inkl. ${fmtPts(r.tpen)} s)</span>` : ""}</td>
         <td class="num">${r.led}</td><td class="num mono">${esc(r.best)}</td><td class="num">${r.laps}</td><td class="num">${r.inc}</td>
@@ -528,7 +540,7 @@
       </tbody></table></div></section>` : "";
     return head + picker + banner + `<div class="bar">${ctrl}<span class="muted small">${m.rows.length} førere · ${n2} i ${esc(d2n)}${nDq ? " · " + nDq + " DSQ" : ""}</span></div>
       <div class="tablewrap"><table class="grid res"><thead><tr>
-        <th class="pos">${mode === "d2" ? "Pos" : "Pos"}</th>${mode === "d2" ? `<th class="num">Totalt</th>` : ""}<th class="num">#</th><th>Fører</th>
+        <th class="pos">${mode === "d2" ? "Pos" : "Pos"}</th>${mode === "d2" ? `<th class="num">Totalt</th>` : ""}<th class="num">#</th><th>Fører</th>${clubCol ? `<th class="club">Klubb</th>` : ""}
         ${mode === "all" && d2on ? `<th class="num">Div</th>` : ""}<th>Bil</th><th class="num">Start</th><th class="num">Gap</th><th class="num">Ledet</th>
         <th class="num">Beste runde</th><th class="num">Runder</th><th class="num">Inc</th><th class="num">Poeng</th><th>Straff</th></tr></thead>
         <tbody>${body}</tbody></table></div>
