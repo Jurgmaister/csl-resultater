@@ -1195,7 +1195,7 @@
       <div class="row"><button class="btn sm" data-act="copyNewAcc">Kopier innlogging</button><button class="btn sm ghost" data-act="hideNewAcc">Ferdig</button></div></div>`;
   }
   function viewSetup(L) {
-    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", hidden: !!L.hidden, logo: L.logo || "", protests: CORE.protestDefaults(L.protests), raceday: L.raceday || [] })); S.draftFor = L.id; }
+    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", theme: L.theme || "csl", hidden: !!L.hidden, logo: L.logo || "", protests: CORE.protestDefaults(L.protests), raceday: L.raceday || [] })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     const P = D.protests;
@@ -1223,6 +1223,8 @@
       <section class="panel"><h3>Serien</h3>
         <label class="chk"><input type="checkbox" ${D.hidden ? "" : "checked"} data-dr="active" /> Aktiv: synlig for alle</label>
         <p class="muted small">${D.hidden ? "<b>Ligaen er skjult.</b> Bare innloggede arrangører ser den. Andre ser den ikke i menyen, og lenker til den virker ikke." : "Ta bort haken for å skjule ligaen for alle andre enn arrangører, f.eks. mens den settes opp eller etter sesongen."}</p>
+        <label class="fld"><span>Farger på eksport (PDF, PNG, Excel)</span><select data-dr="theme">${Object.entries(EXPORT.THEMES).map(([k, t]) => `<option value="${k}" ${(D.theme || "csl") === k ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select></label>
+        ${(() => { const t = EXPORT.THEMES[D.theme] || EXPORT.THEMES.csl; return `<div class="thprev"><div style="background:${t.title};color:${t.titleInk}">${esc(D.name || "Serie")}</div><div style="background:${t.head};color:${t.headInk}">Pos · Driver · Points</div><div style="background:${t.rowA}">1 · …</div><div style="background:${t.rowB}">2 · …</div></div>`; })()}
         <label class="fld"><span>Navn (brukes i overskriftene på PDF og bilder)</span><input value="${esc(D.name)}" data-dr="name" maxlength="80" /></label>
         <div class="logo"><img src="${esc(D.logo || CSL_LOGO)}" alt="Logo" /><div class="stack">
           <label class="btn sm" for="logoFile">Bytt logo</label><input type="file" id="logoFile" accept="image/*" hidden data-chg="logo" />
@@ -1345,6 +1347,7 @@
         name += "_Sesong";
       }
       let data, ext = fmt;
+      models.forEach((m) => { m.theme = L.theme || "csl"; });
       if (fmt === "png") data = await EXPORT.png(models[0], logoOf(L));
       else if (fmt === "pdf") data = await EXPORT.pdf(models, logoOf(L));
       else if (fmt === "xlsx") data = await EXPORT.xlsx(models);
@@ -1485,7 +1488,7 @@
       const lost = Object.values(S.results).filter((r) => r.round > D.rounds.length || !D.races.find((x) => x.key === r.race)).length;
       const prog = racedayOf(D).map((x) => ({ session: String(x.session || "").trim(), min: Math.max(0, parseInt(x.min, 10) || 0), info: String(x.info || "").trim() }));
       D.rounds.forEach((rd) => { if (!rd.end && racedayEnd(rd, prog)) rd.end = racedayEnd(rd, prog); });
-      const patch = { raceday: prog, name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", slug: D.slug || "", hidden: !!D.hidden, logo: D.logo || "" };
+      const patch = { raceday: prog, name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", slug: D.slug || "", theme: EXPORT.THEMES[D.theme] ? D.theme : "csl", hidden: !!D.hidden, logo: D.logo || "" };
       if (D.protests) { if (!D.protests.kinds.length) D.protests.kinds = ["Annet"]; patch.protests = D.protests; }
       const ok = await write(() => S.db.doc("leagues/" + L.id).update(patch), "Oppsettet er lagret.");
       // Oppdater ligaen i minnet med en gang, ellers bygges skjemaet på nytt fra de gamle verdiene
@@ -1683,6 +1686,7 @@
     const t = e.target, c = t.dataset.chg, L = league();
     if (t.dataset.dr === "active") { S.draft.hidden = !t.checked; render(); return; }
     if (t.dataset.dr && t.type === "checkbox") { setDraft(t.dataset.dr, t.checked); render(); return; }
+    if (t.dataset.dr === "theme") { setDraft("theme", t.value); render(); return; }
     if (t.dataset.dr === "carBonus.per") { setDraft(t.dataset.dr, t.value); render(); return; }
     if (/^(raceday\.|rounds\.\d+\.start$)/.test(t.dataset.dr || "")) { setDraft(t.dataset.dr, t.value); render(); return; }
     if (!c) return;

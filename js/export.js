@@ -2,6 +2,13 @@
 const EXPORT = (() => {
   const C = { red: "#FC0003", green: "#8ED152", rowA: "#9DC3EA", rowB: "#D9E2F0", gold: "#FEDA66", silver: "#C0C0C0",
               bronze: "#E96726", ink: "#141c2b", white: "#FFFFFF", muted: "#5b6577" };
+  /* Fargetema per liga (leagues.config.theme): tittelstripe, header og stripete rader */
+  const THEMES = {
+    csl: { label: "CSL (rød / grønn / blå)", title: "#FC0003", titleInk: "#FFFFFF", head: "#8ED152", headInk: "#141c2b", rowA: "#9DC3EA", rowB: "#D9E2F0" },
+    gt4: { label: "GT4 (grønn / rød)", title: "#00B050", titleInk: "#000000", head: "#C00000", headInk: "#FFFFFF", rowA: "#E2EFDA", rowB: "#A9D08E" },
+    pcup: { label: "P-Cup (blå / lilla)", title: "#00B0F0", titleInk: "#000000", head: "#7030A0", headInk: "#FFFFFF", rowA: "#DDEBF7", rowB: "#8EA9DB" },
+  };
+  const themeOf = (m) => THEMES[m && m.theme] || THEMES.csl;
   const LIBS = {
     pdf: "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
     xlsx: "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js",
@@ -34,16 +41,17 @@ const EXPORT = (() => {
     const cv = document.createElement("canvas");
     cv.width = W * S; cv.height = H * S;
     const g = cv.getContext("2d"); g.scale(S, S);
+    const T = themeOf(model), darkHead = T.headInk.toUpperCase() === "#FFFFFF";
     g.fillStyle = C.white; g.fillRect(0, 0, W, H);
-    g.fillStyle = C.red; g.fillRect(0, 0, W, titleH);
-    g.fillStyle = C.green; g.fillRect(0, titleH, W, grpH + lblH);
+    g.fillStyle = T.title; g.fillRect(0, 0, W, titleH);
+    g.fillStyle = T.head; g.fillRect(0, titleH, W, grpH + lblH);
     const logo = await loadImg(logoSrc);
     let logoW = 0;
     if (logo) {
       const lh = titleH + grpH - 6, lw = (logo.width / logo.height) * lh;
       g.drawImage(logo, 8, 4, lw, lh); logoW = lw + 16;
     }
-    g.fillStyle = C.white; g.textBaseline = "middle"; g.textAlign = "center";
+    g.fillStyle = T.titleInk; g.textBaseline = "middle"; g.textAlign = "center";
     let fs = 19; g.font = `700 ${fs}px ${F}`;
     const avail = W - logoW * 2 - 20;
     while (g.measureText(model.title).width > avail && fs > 12) { fs--; g.font = `700 ${fs}px ${F}`; }
@@ -51,7 +59,7 @@ const EXPORT = (() => {
     // kolonnegrupper (runder)
     let x = 0;
     const xs = cols.map((c) => { const s = x; x += c.w; return s; });
-    g.fillStyle = C.ink;
+    g.fillStyle = T.headInk;
     if (model.groups) {
       let ci = 0;
       for (const gr of model.groups) {
@@ -59,7 +67,7 @@ const EXPORT = (() => {
         if (gr.label) {
           g.font = `500 12px ${F}`; g.textAlign = "center";
           wrapText(g, gr.label, gx + gw / 2, titleH + grpH / 2, gw - 6, 13);
-          g.strokeStyle = "rgba(20,28,43,.35)"; g.lineWidth = 1;
+          g.strokeStyle = darkHead ? "rgba(255,255,255,.45)" : "rgba(20,28,43,.35)"; g.lineWidth = 1;
           g.beginPath(); g.moveTo(gx + 3, titleH + grpH + 0.5); g.lineTo(gx + gw - 3, titleH + grpH + 0.5); g.stroke();
           g.beginPath(); g.moveTo(gx + 0.5, titleH + 4); g.lineTo(gx + 0.5, titleH + grpH + lblH); g.stroke();
         }
@@ -78,7 +86,7 @@ const EXPORT = (() => {
     const top = titleH + grpH + lblH;
     model.rows.forEach((row, ri) => {
       const y = top + ri * rowH;
-      g.fillStyle = ri % 2 ? C.rowB : C.rowA; g.fillRect(0, y, W, rowH);
+      g.fillStyle = ri % 2 ? T.rowB : T.rowA; g.fillRect(0, y, W, rowH);
       row.forEach((v, ci) => {
         const st = (model.styles && model.styles[ri] && model.styles[ri][ci]) || {};
         if (st.rank && fill[st.rank]) { g.fillStyle = fill[st.rank]; g.fillRect(xs[ci], y, cols[ci].w, rowH); }
@@ -160,18 +168,19 @@ const EXPORT = (() => {
     ws["!cols"] = cols.map((c) => ({ wch: Math.max(5, Math.round(c.w / 7)) }));
     ws["!rows"] = [{ hpt: 30 }, { hpt: 22 }, { hpt: 18 }];
     const hex = (h) => h.replace("#", "").toUpperCase();
+    const T = themeOf(model);
     const white = { style: "thin", color: { rgb: "FFFFFF" } };
     const align = (c) => ({ horizontal: c.align === "l" ? "left" : c.align === "r" ? "right" : "center", vertical: "center" });
     for (let r = 0; r < aoa.length; r++) for (let c = 0; c < n; c++) {
       const ref = X.utils.encode_cell({ r, c });
       if (!ws[ref]) ws[ref] = { t: "s", v: "" };
       let s;
-      if (r === 0) s = { fill: { fgColor: { rgb: hex(C.red) } }, font: { bold: true, sz: 14, color: { rgb: "FFFFFF" }, name: "Calibri" }, alignment: { horizontal: "center", vertical: "center" } };
-      else if (r <= 2) s = { fill: { fgColor: { rgb: hex(C.green) } }, font: { bold: true, sz: r === 1 ? 10 : 11, name: "Calibri" }, alignment: { ...align(cols[c]), horizontal: r === 1 ? "center" : align(cols[c]).horizontal, wrapText: true },
+      if (r === 0) s = { fill: { fgColor: { rgb: hex(T.title) } }, font: { bold: true, sz: 14, color: { rgb: hex(T.titleInk) }, name: "Calibri" }, alignment: { horizontal: "center", vertical: "center" } };
+      else if (r <= 2) s = { fill: { fgColor: { rgb: hex(T.head) } }, font: { bold: true, sz: r === 1 ? 10 : 11, name: "Calibri", color: { rgb: hex(T.headInk) } }, alignment: { ...align(cols[c]), horizontal: r === 1 ? "center" : align(cols[c]).horizontal, wrapText: true },
                              border: r === 2 ? { bottom: { style: "medium", color: { rgb: "000000" } } } : {} };
       else {
         const ri = r - 3, st = (model.styles && model.styles[ri] && model.styles[ri][c]) || {};
-        const bg = st.fill || (st.rank && fill[st.rank]) || (ri % 2 ? C.rowB : C.rowA);
+        const bg = st.fill || (st.rank && fill[st.rank]) || (ri % 2 ? T.rowB : T.rowA);
         s = { fill: { fgColor: { rgb: hex(bg) } }, font: { bold: !!(st.bold || cols[c].bold), italic: !!st.muted, strike: !!st.muted, sz: 11, name: "Calibri", color: { rgb: st.muted ? "5B6577" : "141C2B" } },
               alignment: align(cols[c]), border: { top: white, bottom: white, left: white, right: white } };
       }
@@ -198,5 +207,5 @@ const EXPORT = (() => {
     return "﻿" + lines.join("\r\n");
   }
 
-  return { draw, png, pdf, xlsx, csv };
+  return { draw, png, pdf, xlsx, csv, THEMES };
 })();

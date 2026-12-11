@@ -88,7 +88,7 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
 
 ## Design
 
-Eksportene følger CSL-designet: rød tittelstripe (#FC0003), grønn header (#8ED152), blå stripete rader,
+Fargetema på eksportene velges per liga (`leagues.config.theme`, `EXPORT.THEMES`): «csl» (standard, under), «gt4» (grønn tittel, rød header, grønne striper) og «pcup» (blå tittel, lilla header, blå striper). Eksportene følger CSL-designet: rød tittelstripe (#FC0003), grønn header (#8ED152), blå stripete rader,
 logo til venstre, gull/sølv/bronse for 1./2./3. plass i hvert løp. Selve nettsiden bruker alltid lyst tema
 (`data-theme="light"` på `<html>`, uansett nettleserens innstilling; de mørke fargetokenene ligger der fortsatt) i Barlow / Barlow Condensed.
 
