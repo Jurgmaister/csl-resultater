@@ -84,7 +84,7 @@
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   const leagueSlug = (l) => (l && (l.slug || slugify(l.name))) || (l && l.id) || "";
   const findLeague = (v) => { v = String(v || "").toLowerCase(); return v ? S.leagues.find((l) => leagueSlug(l) === v || l.id === v) || null : null; };
-  const SIDE = { standings: "standings", resultater: "results", protester: "protests", forere: "drivers" };
+  const SIDE = { standings: "standings", kalender: "schedule", resultater: "results", protester: "protests", forere: "drivers" };
   const SIDE_OF = Object.fromEntries(Object.entries(SIDE).map(([k, v]) => [v, k]));
   function leagueUrl(l, side, sak) {
     const q = new URLSearchParams({ liga: leagueSlug(l) });
@@ -201,7 +201,7 @@
     if (S.err) { v.innerHTML = `<div class="empty"><h2>Noe gikk galt</h2><p class="muted">${esc(S.err)}</p></div>`; return; }
     if (!L || S.newLeague) { v.innerHTML = viewNewLeague(); return; }
     if (S.tab === "protests" && S.protestsLoaded && !protestTab(L)) S.tab = "standings";
-    const fn = { standings: viewStandings, results: viewResults, protests: viewProtests, import: viewImport, drivers: viewDrivers, setup: viewSetup, admin: viewAdmin }[S.tab];
+    const fn = { standings: viewStandings, schedule: viewSchedule, results: viewResults, protests: viewProtests, import: viewImport, drivers: viewDrivers, setup: viewSetup, admin: viewAdmin }[S.tab];
     v.innerHTML = (L.hidden ? `<div class="status prov"><b>Skjult liga</b><span>Bare arrangører ser denne ligaen. Gjør den synlig under Oppsett liga → Serien → «Aktiv: synlig for alle».</span></div>` : "") + fn(L);
     if (S.tab === "import") bindDrop();
     syncUrl();
@@ -214,7 +214,7 @@
       ? `<label class="sr" for="leagueSel">Liga</label><select id="leagueSel" data-chg="league">${opts}</select>
          ${S.canWrite ? `<button class="btn ghost sm" data-act="newLeague">+ Ny liga</button>` : ""}` : "";
     const nOpen = L && protestsOn(L) ? S.protests.filter(isOpen).length : 0;
-    const tabs = [["standings", "Standings"], ["results", "Resultater"], ["protests", "Protester" + (nOpen ? ` <span class="tabn">${nOpen}</span>` : "")], ["import", "Importer"], ["drivers", "Førere"], ["setup", "Oppsett liga"], ["admin", "Admin"]]
+    const tabs = [["standings", "Standings"], ["schedule", "Kalender"], ["results", "Resultater"], ["protests", "Protester" + (nOpen ? ` <span class="tabn">${nOpen}</span>` : "")], ["import", "Importer"], ["drivers", "Førere"], ["setup", "Oppsett liga"], ["admin", "Admin"]]
       .filter(([k]) => S.canWrite || !["import", "setup", "admin"].includes(k))
       .filter(([k]) => k !== "protests" || (L && (protestTab(L) || (S.tab === "protests" && !S.protestsLoaded))));
     $("#tabs").innerHTML = L && !S.newLeague ? tabs.map(([k, t]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" aria-current="${S.tab === k ? "page" : "false"}">${t}</button>`).join("") : "";
@@ -425,6 +425,33 @@
       if (mode === "d2" && lg) { const g = CORE.secs(r.gap); if (g != null) return CORE.fmtGap(Math.max(0, g - lg)); }
       return r.gap;
     };
+  }
+
+  /** Kalender: alle runder i ligaen med bane, dato, løp og vinner. */
+  function viewSchedule(L) {
+    const rounds = L.rounds || [], races = L.races || [];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const day = (d) => { if (!d) return null; const x = new Date(d + "T12:00:00"); return isNaN(x) ? null : x; };
+    const fmt = (x) => { const t = x.toLocaleDateString("nb-NO", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+    const done = (i) => races.some((ra) => S.results["r" + (i + 1) + "-" + ra.key]);
+    const next = rounds.findIndex((rd, i) => !done(i) && (!day(rd.date) || day(rd.date) >= today));
+    const pens = pensByRid(), dm = driverMap();
+    const winner = (rid) => { const res = S.results[rid]; if (!res) return ""; const w = CORE.computeRace(res, L, dm, pens[rid]).find((r) => r.cpos === 1); return w ? w.name : ""; };
+    const nDone = rounds.filter((rd, i) => done(i)).length;
+    const rows = rounds.map((rd, i) => {
+      const d = day(rd.date), isNext = i === next, isDone = done(i);
+      const st = isDone ? `<span class="badge ok">Kjørt</span>` : isNext ? `<span class="badge rev">Neste</span>` : d && d < today ? `<span class="badge">Venter på resultat</span>` : "";
+      const raceList = races.map((ra) => { const rid = "r" + (i + 1) + "-" + ra.key, w = winner(rid);
+        return `<li><span class="rl">${esc(ra.label)}</span>${S.results[rid] ? `<button class="linkbtn" data-act="schedRes" data-v="${rid}">Resultat</button>${w ? ` <span class="muted small">Vinner: ${esc(w)}</span>` : ""}` : ""}</li>`; }).join("");
+      return `<li class="sround ${isNext ? "next" : ""} ${isDone ? "done" : ""}">
+        <div class="sr-n">R${i + 1}</div>
+        <div class="sr-main"><div class="sr-track">${esc(rd.track || "Bane ikke satt")}</div>
+          <div class="sr-date">${d ? esc(fmt(d)) : "Dato ikke satt"}${rd.end ? ` · løpsslutt ${esc(rd.end)}` : ""}</div>
+          <ul class="sr-races">${raceList}</ul></div>
+        <div class="sr-st">${st}</div></li>`;
+    }).join("");
+    return `<div class="viewhead"><div><h2>Kalender</h2><p class="muted">${esc(L.name)} · ${rounds.length} runder · ${nDone} kjørt</p></div></div>
+      ${rounds.length ? `<ol class="sched">${rows}</ol>` : `<div class="empty"><h3>Ingen runder ennå</h3><p class="muted">Rundene legges inn under Oppsett liga.</p></div>`}`;
   }
 
   function viewResults(L) {
@@ -1198,7 +1225,7 @@
       <section class="panel"><h3>Lenker til ligaen</h3>
         <p class="muted small">Del disse lenkene, så åpnes riktig liga direkte uten nedtrekksmenyen. Adresselinjen viser også alltid lenken til det du ser på.</p>
         <label class="fld"><span>Lenkenavn (små bokstaver, tall og bindestrek)</span><input value="${esc(D.slug || "")}" data-dr="slug" maxlength="60" placeholder="${esc(slugify(D.name) || "lenkenavn")}" /></label>
-        <ul class="links">${[["Standings", "standings"], ["Resultater", "resultater"], ["Protester", "protester"]].map(([t, side]) => { const u = leagueUrl(L, side); return `<li><span class="lt">${t}</span><a href="${esc(u)}" class="mono small">${esc(u)}</a><button class="btn sm ghost" data-act="copyLink" data-url="${esc(u)}">Kopier</button></li>`; }).join("")}
+        <ul class="links">${[["Standings", "standings"], ["Kalender", "kalender"], ["Resultater", "resultater"], ["Protester", "protester"]].map(([t, side]) => { const u = leagueUrl(L, side); return `<li><span class="lt">${t}</span><a href="${esc(u)}" class="mono small">${esc(u)}</a><button class="btn sm ghost" data-act="copyLink" data-url="${esc(u)}">Kopier</button></li>`; }).join("")}
           ${(() => { const u = leagueUrl(L, "protester") + "#protest"; return `<li><span class="lt">Protestskjema</span><a href="${esc(u)}" class="mono small">${esc(u)}</a><button class="btn sm ghost" data-act="copyLink" data-url="${esc(u)}">Kopier</button></li>`; })()}</ul>
         <p class="muted small">Endrer du lenkenavnet, slutter de gamle lenkene å virke når du trykker «Lagre oppsett». Står feltet tomt, lages lenkenavnet av navnet på serien.</p></section>
       <h3 class="setgrp">Poeng og visning</h3>
@@ -1415,6 +1442,7 @@
       const e = $("#apEmail"); if (e) { e.value = b.dataset.email; $("#pwPanel").scrollIntoView({ behavior: "smooth", block: "center" }); const p = $("#apPw"); if (p) p.focus(); }
     },
     genPw: () => genPw(),
+    schedRes: (b) => { S.tab = "results"; S.sel = b.dataset.v; render(); window.scrollTo(0, 0); },
     copyLink: async (b) => { try { await navigator.clipboard.writeText(b.dataset.url); toast("Lenken er kopiert."); } catch (e) { toast("Kunne ikke kopiere. Merk lenken og kopier den selv.", "err"); } },
     copyNewAcc: async () => {
       const N = S.newAcc; if (!N) return;
