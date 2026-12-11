@@ -427,6 +427,19 @@
     };
   }
 
+  /* Raceday-program: økter med varighet, klokkeslett regnes fra rundens start */
+  const hm = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : null; };
+  const hhmm = (n) => String(Math.floor(n / 60) % 24).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+  const dur = (n) => Math.floor(n / 60) + " h " + (n % 60) + " min";
+  const racedayOf = (L) => (L.raceday || []).filter((x) => x && (x.session || +x.min));
+  /** Løpsslutt fra start + programmet (null hvis det mangler noe). */
+  const racedayEnd = (rd, prog) => { const st = hm(rd.start); return st != null && prog.length ? hhmm(st + prog.reduce((a, x) => a + (+x.min || 0), 0)) : null; };
+  function racedayTable(prog, start) {
+    let t = hm(start);
+    const rows = prog.map((x) => { const r = `<tr><td class="mono">${t != null ? hhmm(t) : ""}</td><td>${esc(x.session || "")}</td><td>${+x.min ? dur(+x.min) : ""}</td><td>${esc(x.info || "")}</td></tr>`; if (t != null) t += +x.min || 0; return r; }).join("");
+    return `<table class="rdtab"><thead><tr><th>Time</th><th>Session</th><th>Duration</th><th>Info</th></tr></thead><tbody>${rows}${t != null ? `<tr class="end"><td class="mono">${hhmm(t)}</td><td>End</td><td></td><td></td></tr>` : ""}</tbody></table>`;
+  }
+
   /** Kalender: alle runder i ligaen med bane, dato, løp og vinner. */
   function viewSchedule(L) {
     const rounds = L.rounds || [], races = L.races || [];
@@ -446,12 +459,13 @@
       return `<li class="sround ${isNext ? "next" : ""} ${isDone ? "done" : ""}">
         <div class="sr-n">R${i + 1}</div>
         <div class="sr-main"><div class="sr-track">${esc(rd.track || "Bane ikke satt")}</div>
-          <div class="sr-date">${d ? esc(fmt(d)) : "Dato ikke satt"}${rd.end ? ` · løpsslutt ${esc(rd.end)}` : ""}</div>
+          <div class="sr-date">${d ? esc(fmt(d)) : "Dato ikke satt"}${rd.start ? ` · start <b>${esc(rd.start)}</b>` : ""}${rd.sim ? ` · sim-tid ${esc(rd.sim)}` : ""}</div>
           <ul class="sr-races">${raceList}</ul></div>
         <div class="sr-st">${st}</div></li>`;
     }).join("");
     return `<div class="viewhead"><div><h2>Schedule</h2><p class="muted">${esc(L.name)} · ${rounds.length} runder · ${nDone} kjørt</p></div></div>
-      ${rounds.length ? `<ol class="sched">${rows}</ol>` : `<div class="empty"><h3>Ingen runder ennå</h3><p class="muted">Rundene legges inn under Oppsett liga.</p></div>`}`;
+      ${rounds.length ? `<ol class="sched">${rows}</ol>` : `<div class="empty"><h3>Ingen runder ennå</h3><p class="muted">Rundene legges inn under Oppsett liga.</p></div>`}
+      ${racedayOf(L).length ? `<section class="raceday"><h3>Raceday</h3>${racedayTable(racedayOf(L), (rounds[next] || rounds.find((r) => r.start) || {}).start)}</section>` : ""}`;
   }
 
   function viewResults(L) {
@@ -1181,7 +1195,7 @@
       <div class="row"><button class="btn sm" data-act="copyNewAcc">Kopier innlogging</button><button class="btn sm ghost" data-act="hideNewAcc">Ferdig</button></div></div>`;
   }
   function viewSetup(L) {
-    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", hidden: !!L.hidden, logo: L.logo || "", protests: CORE.protestDefaults(L.protests) })); S.draftFor = L.id; }
+    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", hidden: !!L.hidden, logo: L.logo || "", protests: CORE.protestDefaults(L.protests), raceday: L.raceday || [] })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     const P = D.protests;
@@ -1220,8 +1234,12 @@
         <button class="btn sm" data-act="addRace">+ Legg til løp</button></section>
       <section class="panel wide"><h3>Runder</h3>
         <label class="fld inline"><span>Antall runder</span><input type="number" min="1" max="30" value="${D.rounds.length}" data-chg="nRounds" class="num" /></label>
-        <div class="rounds">${D.rounds.map((rd, i) => `<div class="roundrow"><span class="rn">R${i + 1}</span><input value="${esc(rd.track || "")}" placeholder="Bane" data-dr="rounds.${i}.track" aria-label="Bane runde ${i + 1}" /><input type="date" value="${esc(rd.date || "")}" data-dr="rounds.${i}.date" aria-label="Dato runde ${i + 1}" /><input type="time" value="${esc(rd.end || "")}" data-dr="rounds.${i}.end" aria-label="Løpsslutt runde ${i + 1}" title="Løpsslutt" /></div>`).join("")}</div>
-        <p class="muted small">Klokkeslettet er løpsslutt: når siste løp i runden er ferdig. Protestfristen regnes derfra.</p></section>
+        <div class="rounds"><div class="roundrow rhead muted small"><span class="rn"></span><span class="c1">Bane</span><span class="c2">Dato</span><span class="c3">Start</span><span class="c3">Løpsslutt</span><span class="c4">Sim-tid</span></div>${D.rounds.map((rd, i) => `<div class="roundrow"><span class="rn">R${i + 1}</span><input value="${esc(rd.track || "")}" placeholder="Bane" data-dr="rounds.${i}.track" aria-label="Bane runde ${i + 1}" /><input type="date" value="${esc(rd.date || "")}" data-dr="rounds.${i}.date" aria-label="Dato runde ${i + 1}" /><input type="time" value="${esc(rd.start || "")}" data-dr="rounds.${i}.start" aria-label="Session start runde ${i + 1}" title="Session start" /><input type="time" value="${esc(rd.end || "")}" data-dr="rounds.${i}.end" aria-label="Løpsslutt runde ${i + 1}" title="Løpsslutt${racedayEnd(rd, racedayOf(D)) ? " (tom = " + racedayEnd(rd, racedayOf(D)) + " fra Raceday)" : ""}" /><input class="sim" value="${esc(rd.sim || "")}" placeholder="Sim-tid" data-dr="rounds.${i}.sim" aria-label="Sim-tid runde ${i + 1}" title="Sim-tid (dato og klokkeslett i simmen)" /></div>`).join("")}</div>
+        <p class="muted small">Kolonner: bane, dato, <b>session start</b> (vises i Schedule), <b>løpsslutt</b> (protestfristen regnes derfra) og sim-tid (fritekst, f.eks. «28. des 12:00»). Står løpsslutt tom, regnes den ut fra start + Raceday-programmet når du lagrer.</p></section>
+      <section class="panel wide"><h3>Raceday</h3><p class="muted small">Programmet for en løpskveld. Klokkeslettene regnes ut fra session start på runden.</p>
+        <div class="rdrows">${(D.raceday || []).map((x, i) => `<div class="rdrow"><input value="${esc(x.session || "")}" placeholder="Practice" data-dr="raceday.${i}.session" aria-label="Økt" /><input type="number" min="0" max="600" class="num" value="${+x.min || ""}" placeholder="min" data-dr="raceday.${i}.min" aria-label="Varighet i minutter" /><span class="muted small">min</span><input value="${esc(x.info || "")}" placeholder="Info, f.eks. Reverse top 8" data-dr="raceday.${i}.info" aria-label="Info" /><button class="btn sm ghost" data-act="rmRd" data-i="${i}" aria-label="Fjern">✕</button></div>`).join("")}</div>
+        <button class="btn sm" data-act="addRd">+ Legg til økt</button>
+        ${racedayOf(D).length ? `<div class="muted small" style="margin-top:8px">Forhåndsvisning (start ${esc((D.rounds.find((r) => r.start) || {}).start || "ikke satt")}):</div>${racedayTable(racedayOf(D), (D.rounds.find((r) => r.start) || {}).start)}` : ""}</section>
       <section class="panel"><h3>Lenker til ligaen</h3>
         <p class="muted small">Del disse lenkene, så åpnes riktig liga direkte uten nedtrekksmenyen. Adresselinjen viser også alltid lenken til det du ser på.</p>
         <label class="fld"><span>Lenkenavn (små bokstaver, tall og bindestrek)</span><input value="${esc(D.slug || "")}" data-dr="slug" maxlength="60" placeholder="${esc(slugify(D.name) || "lenkenavn")}" /></label>
@@ -1453,6 +1471,8 @@
     rmSteward: async (b) => { const ok = await write(() => DATA.removeSteward(b.dataset.email), "Stewarden er fjernet."); if (ok) { S.stewards = null; render(); } },
     addRace: () => { const D = S.draft; let k = "R" + (D.races.length + 1); while (D.races.find((r) => r.key === k)) k += "x"; D.races.push({ key: k, label: "Race " + (D.races.length + 1), short: "R" + (D.races.length + 1) }); render(); },
     rmRace: (b) => { S.draft.races.splice(+b.dataset.i, 1); render(); },
+    addRd: () => { const D = S.draft; D.raceday = D.raceday || []; D.raceday.push({ session: "", min: "", info: "" }); render(); },
+    rmRd: (b) => { S.draft.raceday.splice(+b.dataset.i, 1); render(); },
     logoReset: () => { S.draft.logo = ""; render(); },
     saveSetup: async () => {
       const L = league(), D = S.draft;
@@ -1463,7 +1483,9 @@
       const clash = S.leagues.find((l) => l.id !== L.id && leagueSlug(l) === newSlug);
       if (clash) return toast("Lenkenavnet «" + newSlug + "» brukes allerede av «" + clash.name + "». Velg et annet lenkenavn.", "err");
       const lost = Object.values(S.results).filter((r) => r.round > D.rounds.length || !D.races.find((x) => x.key === r.race)).length;
-      const patch = { name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", slug: D.slug || "", hidden: !!D.hidden, logo: D.logo || "" };
+      const prog = racedayOf(D).map((x) => ({ session: String(x.session || "").trim(), min: Math.max(0, parseInt(x.min, 10) || 0), info: String(x.info || "").trim() }));
+      D.rounds.forEach((rd) => { if (!rd.end && racedayEnd(rd, prog)) rd.end = racedayEnd(rd, prog); });
+      const patch = { raceday: prog, name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", slug: D.slug || "", hidden: !!D.hidden, logo: D.logo || "" };
       if (D.protests) { if (!D.protests.kinds.length) D.protests.kinds = ["Annet"]; patch.protests = D.protests; }
       const ok = await write(() => S.db.doc("leagues/" + L.id).update(patch), "Oppsettet er lagret.");
       // Oppdater ligaen i minnet med en gang, ellers bygges skjemaet på nytt fra de gamle verdiene
@@ -1662,6 +1684,7 @@
     if (t.dataset.dr === "active") { S.draft.hidden = !t.checked; render(); return; }
     if (t.dataset.dr && t.type === "checkbox") { setDraft(t.dataset.dr, t.checked); render(); return; }
     if (t.dataset.dr === "carBonus.per") { setDraft(t.dataset.dr, t.value); render(); return; }
+    if (/^(raceday\.|rounds\.\d+\.start$)/.test(t.dataset.dr || "")) { setDraft(t.dataset.dr, t.value); render(); return; }
     if (!c) return;
     if (c === "league") { selectLeague(t.value); return; }
     if (c.startsWith("pf.")) { S.pv.f[c.slice(3)] = t.value; render(); return; }

@@ -166,11 +166,18 @@ table.grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px;align-items:start}
 .setup .panel{margin:0}
 .sched{list-style:none;padding:0;margin:0;display:grid;gap:10px}
-.sround{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:14px;align-items:start;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:14px 16px}
-.sround.done{border-left-color:#8ED152}.sround.next{border-left-color:#FC0003;box-shadow:0 2px 10px rgba(252,0,3,.10)}
-.sr-n{font:700 30px var(--display);color:#FC0003;line-height:1}.sr-track{font-weight:700;font-size:17px}.sr-date{color:var(--muted);font-size:14px;margin-top:2px}
+.sround{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:14px;align-items:start;background:var(--panel);border:1px solid var(--line);border-left:4px solid #c9d3df;border-radius:10px;padding:14px 16px}
+.sround.done{border-left-color:#9aa7b6;opacity:.85}.sround.next{border-left-color:#2e7bd6;box-shadow:0 2px 12px rgba(46,123,214,.15)}
+.sr-n{font:700 30px var(--display);color:#1f3a5f;line-height:1}.sround.next .sr-n{color:#2e7bd6}.sr-track{font-weight:700;font-size:17px}.sr-date{color:var(--muted);font-size:14px;margin-top:2px}.sr-date b{color:var(--ink,#111)}
 .sr-races{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px}.sr-races .rl{font-weight:600;margin-right:6px}
-.sr-st{text-align:right}.sround.next .badge{background:#FC0003;color:#fff}@media(max-width:560px){.sround{grid-template-columns:40px minmax(0,1fr)}.sr-st{grid-column:2;text-align:left}}
+.sr-st{text-align:right}.sround.next .badge{background:#2e7bd6;color:#fff;border-color:transparent}.sround.done .badge{background:#8ED152;color:#1b3a07;border-color:transparent}
+@media(max-width:560px){.sround{grid-template-columns:40px minmax(0,1fr)}.sr-st{grid-column:2;text-align:left}}
+.raceday{margin-top:22px}.raceday h3{margin:0 0 8px}
+.rdtab{border-collapse:collapse;min-width:min(560px,100%);font-size:14px;background:var(--panel);border-radius:8px;overflow:hidden}.rdtab th{background:#1f3a5f;color:#fff;text-align:left;padding:7px 12px;font:700 13px var(--display);letter-spacing:.04em;text-transform:uppercase}
+.rdtab td{padding:6px 12px;border-top:1px solid var(--line)}.rdtab tbody tr:nth-child(even) td{background:#eef3f9}.rdtab tr.end td{font-weight:700}
+.rdrow{display:flex;gap:8px;align-items:center;margin:6px 0}.rdrow input{flex:1;min-width:0}.rdrow input.num{flex:0 0 80px}
+.roundrow input.sim{flex:0 0 150px}
+.roundrow.rhead{margin-bottom:-2px}.rhead .c1{flex:1}.rhead .c2{flex:0 0 150px}.rhead .c3{flex:0 0 100px}.rhead .c4{flex:0 0 150px}
 .links{list-style:none;padding:0;margin:8px 0}.links li{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
 .links .lt{font-weight:600;font-size:14px}.links a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (min-width:820px){.setup .panel.wide{grid-column:span 2}}
@@ -311,11 +318,11 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 <main class="wrap" id="view"></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=2026-12-11b"></script>
+<script src="js/config.js?v=2026-12-11c"></script>
 <script>const CSL_LOGO = "assets/csl-logo.jpg"; document.getElementById("brandLogo").src = CSL_LOGO;</script>
-<script src="js/core.js?v=2026-12-11b"></script>
-<script src="js/export.js?v=2026-12-11b"></script>
-<script src="js/data.js?v=2026-12-11b"></script>
-<script src="js/app.js?v=2026-12-11b"></script>
+<script src="js/core.js?v=2026-12-11c"></script>
+<script src="js/export.js?v=2026-12-11c"></script>
+<script src="js/data.js?v=2026-12-11c"></script>
+<script src="js/app.js?v=2026-12-11c"></script>
 </body>
 </html>
