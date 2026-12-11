@@ -84,7 +84,7 @@
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   const leagueSlug = (l) => (l && (l.slug || slugify(l.name))) || (l && l.id) || "";
   const findLeague = (v) => { v = String(v || "").toLowerCase(); return v ? S.leagues.find((l) => leagueSlug(l) === v || l.id === v) || null : null; };
-  const SIDE = { standings: "standings", kalender: "schedule", resultater: "results", protester: "protests", forere: "drivers" };
+  const SIDE = { standings: "standings", kalender: "schedule", schedule: "schedule", resultater: "results", protester: "protests", forere: "drivers" };
   const SIDE_OF = Object.fromEntries(Object.entries(SIDE).map(([k, v]) => [v, k]));
   function leagueUrl(l, side, sak) {
     const q = new URLSearchParams({ liga: leagueSlug(l) });
@@ -214,7 +214,7 @@
       ? `<label class="sr" for="leagueSel">Liga</label><select id="leagueSel" data-chg="league">${opts}</select>
          ${S.canWrite ? `<button class="btn ghost sm" data-act="newLeague">+ Ny liga</button>` : ""}` : "";
     const nOpen = L && protestsOn(L) ? S.protests.filter(isOpen).length : 0;
-    const tabs = [["standings", "Standings"], ["schedule", "Kalender"], ["results", "Resultater"], ["protests", "Protester" + (nOpen ? ` <span class="tabn">${nOpen}</span>` : "")], ["import", "Importer"], ["drivers", "Førere"], ["setup", "Oppsett liga"], ["admin", "Admin"]]
+    const tabs = [["schedule", "Schedule"], ["standings", "Standings"], ["results", "Resultater"], ["protests", "Protester" + (nOpen ? ` <span class="tabn">${nOpen}</span>` : "")], ["import", "Importer"], ["drivers", "Førere"], ["setup", "Oppsett liga"], ["admin", "Admin"]]
       .filter(([k]) => S.canWrite || !["import", "setup", "admin"].includes(k))
       .filter(([k]) => k !== "protests" || (L && (protestTab(L) || (S.tab === "protests" && !S.protestsLoaded))));
     $("#tabs").innerHTML = L && !S.newLeague ? tabs.map(([k, t]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" aria-current="${S.tab === k ? "page" : "false"}">${t}</button>`).join("") : "";
@@ -450,7 +450,7 @@
           <ul class="sr-races">${raceList}</ul></div>
         <div class="sr-st">${st}</div></li>`;
     }).join("");
-    return `<div class="viewhead"><div><h2>Kalender</h2><p class="muted">${esc(L.name)} · ${rounds.length} runder · ${nDone} kjørt</p></div></div>
+    return `<div class="viewhead"><div><h2>Schedule</h2><p class="muted">${esc(L.name)} · ${rounds.length} runder · ${nDone} kjørt</p></div></div>
       ${rounds.length ? `<ol class="sched">${rows}</ol>` : `<div class="empty"><h3>Ingen runder ennå</h3><p class="muted">Rundene legges inn under Oppsett liga.</p></div>`}`;
   }
 
@@ -1225,7 +1225,7 @@
       <section class="panel"><h3>Lenker til ligaen</h3>
         <p class="muted small">Del disse lenkene, så åpnes riktig liga direkte uten nedtrekksmenyen. Adresselinjen viser også alltid lenken til det du ser på.</p>
         <label class="fld"><span>Lenkenavn (små bokstaver, tall og bindestrek)</span><input value="${esc(D.slug || "")}" data-dr="slug" maxlength="60" placeholder="${esc(slugify(D.name) || "lenkenavn")}" /></label>
-        <ul class="links">${[["Standings", "standings"], ["Kalender", "kalender"], ["Resultater", "resultater"], ["Protester", "protester"]].map(([t, side]) => { const u = leagueUrl(L, side); return `<li><span class="lt">${t}</span><a href="${esc(u)}" class="mono small">${esc(u)}</a><button class="btn sm ghost" data-act="copyLink" data-url="${esc(u)}">Kopier</button></li>`; }).join("")}
+        <ul class="links">${[["Schedule", "schedule"], ["Standings", "standings"], ["Resultater", "resultater"], ["Protester", "protester"]].map(([t, side]) => { const u = leagueUrl(L, side); return `<li><span class="lt">${t}</span><a href="${esc(u)}" class="mono small">${esc(u)}</a><button class="btn sm ghost" data-act="copyLink" data-url="${esc(u)}">Kopier</button></li>`; }).join("")}
           ${(() => { const u = leagueUrl(L, "protester") + "#protest"; return `<li><span class="lt">Protestskjema</span><a href="${esc(u)}" class="mono small">${esc(u)}</a><button class="btn sm ghost" data-act="copyLink" data-url="${esc(u)}">Kopier</button></li>`; })()}</ul>
         <p class="muted small">Endrer du lenkenavnet, slutter de gamle lenkene å virke når du trykker «Lagre oppsett». Står feltet tomt, lages lenkenavnet av navnet på serien.</p></section>
       <h3 class="setgrp">Poeng og visning</h3>
