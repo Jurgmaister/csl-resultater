@@ -352,7 +352,7 @@
       const msg = c.state === "ok" ? `${r.name}: samme bil i alle løp så langt (${c.car}), ${c.n} løp kjørt${c.need ? `, trenger ${c.need} til` : ""}` : `${r.name}: ${c.why || "mistet bonusen"}`;
       return `<button class="cbs ${c.state}" data-act="cbWhy" data-msg="${esc(msg)}" title="${esc(msg)}">${c.state === "ok" ? (r.bonus ? "+" + fmtPts(r.bonus) : "Ligger an") : "Mistet"}</button>`;
     };
-    const clubs = clubMap(L), clubCol = clubs.size > 0;
+    const clubs = clubMap(L), clubCol = false;
     const body = m.st.rows.map((r) => {
       const pc = penCount(r.key);
       const nPen = pc.filter((p) => p.decision.outcome === "pen").length, nWarn = pc.length - nPen;
@@ -513,7 +513,7 @@
     const gap = gapFn(m.rows, mode, res);
     const pOn = protestsOn(L);
     const open = pOn ? S.protests.filter((p) => isOpen(p) && "r" + p.round + "-" + p.race === res.id) : [];
-    const clubs = clubMap(L), clubCol = clubs.size > 0 || list.some((r) => r.club);
+    const clubs = clubMap(L), clubCol = false;
     const body = list.map((r) => {
       const pos = mode === "d2" ? (r.dq ? "DSQ" : r.d2pos) : r.dq ? "DSQ" : r.cpos;
       const rk = mode === "d2" ? r.d2pos : r.cpos;
@@ -1014,7 +1014,7 @@
         <li>${P.hasClass ? "Divisjon hentes fra «Car Class ID» i filen (1 = Div 1, 2 = Div 2)." : "Filen har ingen «Car Class ID» med 1 eller 2. Divisjon hentes fra førerlisten, og nye førere legges i Div 1."}</li>
         ${newOnes.length ? `<li><b>${newOnes.length}</b> nye førere legges til i førerlisten.</li>` : ""}
         ${changed.length ? `<li><b>${changed.length}</b> førere får ny divisjon fra filen.</li>` : ""}${trackNote}
-        <li>${clubNote}</li>
+
         ${mism ? `<li class="warn">Filen ser ut til å være <b>${esc(mism)}</b> (${esc(P.kindSrc === "økt" ? "økt" : "poengsystem")} «${esc(P.kind)}»), men du har valgt ${esc(raceLabel(L, I.race))}. Sjekk at du har riktig fil og riktig løp.</li>` : ""}
         ${plan ? `<li>«Lagre alle» lagrer ${sess.map((s, i) => `${esc(s.name)} som R${I.round} ${esc(raceLabel(L, plan[i]))}`).join(" og ")}.${planOver.length ? ` <span class="warnt">${planOver.length === planIds.length ? (planIds.length === 2 ? "Begge" : "Alle") : planOver.map((x) => esc(raceLabel(L, x.split("-").slice(1).join("-")))).join(" og ")} har resultat fra før, som blir erstattet, og straffer som er satt nullstilles.</span>` : ""}</li>` : ""}
         ${exists ? `<li class="warn">Runde ${I.round} ${esc(raceLabel(L, I.race))} har allerede et resultat. Det blir erstattet, og straffer som er satt nullstilles.</li>` : ""}</ul>
@@ -1024,7 +1024,6 @@
         </tbody></table></div>
         <div class="row">${plan ? `<button class="btn primary" data-act="saveAllImport" ${I.busy ? "disabled" : ""}>${I.busy ? "Lagrer…" : "Lagre alle " + sess.length + " løp: " + sess.map((s, i) => esc(raceLabel(L, plan[i]))).join(" og ")}</button>` : ""}
         <button class="btn ${plan ? "" : "primary"}" data-act="saveImport" ${I.busy ? "disabled" : ""}>${I.busy ? "Lagrer…" : (plan ? "Lagre bare R" : "Lagre som R") + I.round + " " + esc(raceLabel(L, I.race))}</button>
-        ${nClub ? `<button class="btn" data-act="saveClubsOnly" ${I.busy ? "disabled" : ""} title="Lagrer klubb for førerne i filen. Resultater og straffer endres ikke.">Oppdater bare klubb</button>` : ""}
         <button class="btn ghost" data-act="clearImport">Velg en annen fil</button></div></section>`;
     }
     return `<div class="viewhead"><div><h2>Importer løp</h2><p class="muted">CSV fra iRaceControl eller iRacing, eller JSON fra iRacing.</p></div></div>
@@ -1168,17 +1167,16 @@
       const conf = S.confirm === "delDrv:" + d.id;
       return S.canWrite ? `<tr><td><input class="in num" value="${esc(d.num || "")}" data-chg="drv" data-f="num" data-id="${d.id}" aria-label="Bilnummer" /></td>
         <td><input class="in" value="${esc(d.name)}" data-chg="drv" data-f="name" data-id="${d.id}" aria-label="Navn" /></td>
-        <td><input class="in club" value="${esc(clubOf(d))}" data-chg="club" data-key="${esc(CORE.clubKey(d.cust, d.name))}" placeholder="–" aria-label="Klubb" /></td>
         <td><select data-chg="drv" data-f="div" data-id="${d.id}" aria-label="Divisjon"><option value="1" ${d.div !== 2 ? "selected" : ""}>Div 1</option><option value="2" ${d.div === 2 ? "selected" : ""}>Div 2</option></select></td>
         <td class="num">${counts[CORE.norm(d.name)] || 0}</td>
         <td class="act">${conf ? `<button class="btn sm danger" data-act="delDrv" data-id="${d.id}">Slett</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button>` : `<button class="btn sm ghost" data-act="askDelDrv" data-id="${d.id}" aria-label="Slett ${esc(d.name)}">Slett</button>`}</td></tr>`
-        : `<tr><td class="num">${esc(d.num || "")}</td><td class="name">${esc(d.name)}</td><td>${esc(clubOf(d))}</td><td><span class="div d${d.div || 1}">${d.div || 1}</span></td><td class="num">${counts[CORE.norm(d.name)] || 0}</td><td></td></tr>`;
+        : `<tr><td class="num">${esc(d.num || "")}</td><td class="name">${esc(d.name)}</td><td><span class="div d${d.div || 1}">${d.div || 1}</span></td><td class="num">${counts[CORE.norm(d.name)] || 0}</td><td></td></tr>`;
     }).join("");
     return `<div class="viewhead"><div><h2>Førere</h2><p class="muted">${S.drivers.length} førere · ${n2} i ${esc(d2n)}. Nye førere legges til automatisk ved import.</p></div>
       <div class="tools"><input type="search" id="q" placeholder="Søk etter fører" value="${esc(S.q)}" data-inp="q" aria-label="Søk" /></div></div>
       ${S.canWrite ? `<form class="addrow" data-form="addDrv"><input id="adNum" placeholder="#" class="num" aria-label="Bilnummer" /><input id="adName" placeholder="Navn, slik det står i iRacing" required aria-label="Navn" />
         <select id="adDiv" aria-label="Divisjon"><option value="1">Div 1</option><option value="2">Div 2</option></select><button class="btn" type="submit">Legg til fører</button></form>` : ""}
-      ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th title="iRacing-flagget, brukes i SDK-filene">Klubb</th><th>Divisjon</th><th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th>Divisjon</th><th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty"><h3>Ingen førere ennå</h3><p class="muted">Importer et løp, så legges førerne inn her automatisk.</p></div>`}`;
   }
 
