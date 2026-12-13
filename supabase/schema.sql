@@ -368,11 +368,13 @@ grant execute on function public.staff_names() to authenticated;
 
 
 -- Skjulte ligaer (samme innhold som supabase/skjult-liga.sql). Erstatter lesereglene over.
--- En skjult liga, med førere, resultater og protester, kan bare leses av arrangører og stewards (is_steward()).
+-- En skjult liga, med førere, resultater og protester, kan bare leses av arrangører (is_admin()),
+-- og av stewards når ligaen er testmiljø (leagues.config.test = true).
 
 drop policy if exists "les ligaer" on public.leagues;
 create policy "les ligaer" on public.leagues for select
-  using (coalesce((config ->> 'hidden')::boolean, false) = false or public.is_steward());
+  using (coalesce((config ->> 'hidden')::boolean, false) = false or public.is_admin()
+    or (public.is_steward() and coalesce((config ->> 'test')::boolean, false)));
 
 -- Resten følger ligaen: raden kan leses bare hvis ligaen kan leses
 drop policy if exists "les forere" on public.drivers;
