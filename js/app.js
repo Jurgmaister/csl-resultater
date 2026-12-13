@@ -47,8 +47,8 @@
     return Promise.resolve({ status: "saved" });
   }
 
-  /** Skjulte ligaer (config.hidden) vises bare for arrangører. */
-  async function loadVisibleLeagues() { const all = await DATA.loadLeagues(); return S.canWrite ? all : all.filter((l) => !l.hidden); }
+  /** Skjulte ligaer (config.hidden) vises bare for arrangører og stewards (testmiljø). */
+  async function loadVisibleLeagues() { const all = await DATA.loadLeagues(); return S.canWrite || S.canSteward ? all : all.filter((l) => !l.hidden); }
   let reloadT = {};
   function scheduleReload(table) {
     clearTimeout(reloadT[table]);
@@ -202,7 +202,7 @@
     if (!L || S.newLeague) { v.innerHTML = viewNewLeague(); return; }
     if (S.tab === "protests" && S.protestsLoaded && !protestTab(L)) S.tab = "standings";
     const fn = { standings: viewStandings, schedule: viewSchedule, results: viewResults, protests: viewProtests, import: viewImport, drivers: viewDrivers, setup: viewSetup, admin: viewAdmin }[S.tab];
-    v.innerHTML = (L.hidden ? `<div class="status prov"><b>Skjult liga</b><span>Bare arrangører ser denne ligaen. Gjør den synlig under Oppsett liga → Serien → «Aktiv: synlig for alle».</span></div>` : "") + fn(L);
+    v.innerHTML = (L.hidden ? `<div class="status prov"><b>Skjult liga</b><span>Bare arrangører og stewards ser denne ligaen, så den kan brukes som testmiljø. Gjør den synlig under Oppsett liga → Serien → «Aktiv: synlig for alle».</span></div>` : "") + fn(L);
     if (S.tab === "import") bindDrop();
     syncUrl();
   }
@@ -1235,7 +1235,7 @@
       <h3 class="setgrp">Serien</h3>
       <section class="panel"><h3>Serien</h3>
         <label class="chk"><input type="checkbox" ${D.hidden ? "" : "checked"} data-dr="active" /> Aktiv: synlig for alle</label>
-        <p class="muted small">${D.hidden ? "<b>Ligaen er skjult.</b> Bare innloggede arrangører ser den. Andre ser den ikke i menyen, og lenker til den virker ikke." : "Ta bort haken for å skjule ligaen for alle andre enn arrangører, f.eks. mens den settes opp eller etter sesongen."}</p>
+        <p class="muted small">${D.hidden ? "<b>Ligaen er skjult.</b> Bare innloggede arrangører og stewards ser den (f.eks. som testmiljø). Andre ser den ikke i menyen, og lenker til den virker ikke." : "Ta bort haken for å skjule ligaen for alle andre enn arrangører og stewards, f.eks. mens den settes opp eller etter sesongen."}</p>
         <label class="fld"><span>Farger på eksport (PDF, PNG, Excel)</span><select data-dr="theme">${Object.entries(EXPORT.THEMES).map(([k, t]) => `<option value="${k}" ${(D.theme || "csl") === k ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select></label>
         ${(() => { const t = EXPORT.THEMES[D.theme] || EXPORT.THEMES.csl; return `<div class="thprev"><div style="background:${t.title};color:${t.titleInk}">${esc(D.name || "Serie")}</div><div style="background:${t.head};color:${t.headInk}">Pos · Driver · Points</div><div style="background:${t.rowA}">1 · …</div><div style="background:${t.rowB}">2 · …</div></div>`; })()}
         <label class="fld"><span>Navn (brukes i overskriftene på PDF og bilder)</span><input value="${esc(D.name)}" data-dr="name" maxlength="80" /></label>
