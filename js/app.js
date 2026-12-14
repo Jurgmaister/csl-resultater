@@ -19,7 +19,9 @@
   const raceShort = (L, key) => { const r = (L.races || []).find((x) => x.key === key); return r ? r.short || r.label : key; };
   const trackOf = (L, n) => ((L.rounds || [])[n - 1] || {}).track || "Runde " + n;
   const logoOf = (L) => (L && L.logo) || CSL_LOGO;
-  const fmtPts = (v) => (v == null || v === "" ? "" : Number.isInteger(+v) ? String(v) : String(v).replace(".", ","));
+  /** «Runde» som i lap (ikke round): skrives direkte på riktig språk, fordi ordet er tvetydig på norsk. */
+  const LAP = I18N.lang === "en" ? "Lap" : "Runde", LAPS = I18N.lang === "en" ? "Laps" : "Runder";
+  const fmtPts = (v) => (v == null || v === "" ? "" : Number.isInteger(+v) ? String(v) : String(v).replace(".", I18N.lang === "en" ? "." : ","));
 
   /* ---------------- toast ---------------- */
   let toastT;
@@ -97,7 +99,7 @@
     if (!S.ready || S.login || S.newLeague || !S.urlOk) return;
     const L = league(); if (!L) return;
     const p = S.tab === "protests" && S.pv.mode === "case" ? (S.protests || []).find((x) => x.id === S.pv.id) : null;
-    const want = leagueUrl(L, SIDE_OF[S.tab] || "", p ? p.no : "");
+    const want = leagueUrl(L, SIDE_OF[S.tab] || "", p ? p.no : "") + (I18N.lang === "en" ? "&lang=en" : "");
     if (location.href !== want && !location.hash) history.replaceState(null, "", want);
   }
 
@@ -109,6 +111,7 @@
   }
 
   async function init() {
+    I18N.start();
     render();
     S.dl = { save: ({ filename, data }) => saveFile(filename, data) };
     const cfg = window.CSL_CONFIG || {};
@@ -209,7 +212,7 @@
 
   function renderTop() {
     const L = league();
-    const opts = S.leagues.map((l) => `<option value="${esc(l.id)}" ${l.id === S.lid ? "selected" : ""}>${esc(l.name)}${l.hidden ? (l.test ? " (testmiljø)" : " (skjult)") : ""}</option>`).join("");
+    const opts = S.leagues.map((l) => `<option value="${esc(l.id)}" ${l.id === S.lid ? "selected" : ""}>${esc(l.name)}${l.hidden ? I18N.tr(l.test ? " (testmiljø)" : " (skjult)") : ""}</option>`).join("");
     $("#leaguebar").innerHTML = S.leagues.length
       ? `<label class="sr" for="leagueSel">Liga</label><select id="leagueSel" data-chg="league">${opts}</select>
          ${S.canWrite ? `<button class="btn ghost sm" data-act="newLeague">+ Ny liga</button>` : ""}` : "";
@@ -219,8 +222,9 @@
       .filter(([k]) => k !== "protests" || (L && (protestTab(L) || (S.tab === "protests" && !S.protestsLoaded))));
     $("#tabs").innerHTML = L && !S.newLeague ? tabs.map(([k, t]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" aria-current="${S.tab === k ? "page" : "false"}">${t}</button>`).join("") : "";
     const em = S.session && S.session.user && S.session.user.email;
-    $("#account").innerHTML = S.sb ? (em ? `<button class="who linkbtn inv" data-act="changePw" title="${esc(em)} – trykk for å bytte passord">${esc(em)}</button><button class="btn ghost sm" data-act="logout">Logg ut</button>`
-      : `<button class="btn ghost sm" data-act="login">Logg inn</button>`) : "";
+    const langSw = `<span class="langsw" data-notr role="group" aria-label="Språk / Language">${[["no", "NO", "Norsk"], ["en", "EN", "English"]].map(([k, t, n]) => `<button class="${I18N.lang === k ? "on" : ""}" data-act="lang" data-v="${k}" title="${n}" aria-pressed="${I18N.lang === k}">${t}</button>`).join("")}</span>`;
+    $("#account").innerHTML = langSw + (S.sb ? (em ? `<button class="who linkbtn inv" data-act="changePw" title="${esc(em)} – trykk for å bytte passord">${esc(em)}</button><button class="btn ghost sm" data-act="logout">Logg ut</button>`
+      : `<button class="btn ghost sm" data-act="login">Logg inn</button>`) : "");
     const ro = $("#ro");
     ro.hidden = S.canWrite || !S.ready || !!S.err || S.login;
     if (!ro.hidden) ro.innerHTML = `<div class="wrap">${em
@@ -330,7 +334,7 @@
         <button class="${mode === "all" ? "on" : ""}" data-act="stMode" data-v="all">Totalt</button>
         <button class="${mode === "d2" ? "on" : ""}" data-act="stMode" data-v="d2">${esc(d2n)}</button></div>` : "";
     const head = `<div class="viewhead"><div><h2>${esc(m.title)}</h2>
-      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}${m.st.bonus.on ? ` · ${fmtPts(m.st.bonus.pts)} bonuspoeng ${m.st.bonus.per === "race" ? "per løp" : m.st.bonus.per === "round" ? "per runde" : ""} for samme bil i alle løp man kjører${m.st.bonus.min ? ` (minst ${m.st.bonus.min} løp)` : ""}${m.st.bonus.per !== "season" ? ", fra andre runde man kjører (lagt til)" : m.st.bonus.done ? " (lagt til)" : ", gis når alle løp er kjørt"}` : ""}</p></div>
+      <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt<span>${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}</span>${m.st.bonus.on ? `<span> · ${fmtPts(m.st.bonus.pts)} bonuspoeng ${m.st.bonus.per === "race" ? "per løp" : m.st.bonus.per === "round" ? "per runde" : ""} for samme bil i alle løp man kjører${m.st.bonus.min ? ` (minst ${m.st.bonus.min} løp)` : ""}${m.st.bonus.per !== "season" ? ", fra andre runde man kjører (lagt til)" : m.st.bonus.done ? " (lagt til)" : ", gis når alle løp er kjørt"}</span>` : ""}</p></div>
       <div class="tools">${seg}${exportBar("st")}</div></div>`;
     if (!m.st.rows.length) return head + `<div class="empty"><h3>Ingen resultater ennå</h3><p class="muted">Standings fylles ut så snart første løp er importert.</p>
       ${S.canWrite ? `<button class="btn primary" data-act="tab" data-v="import">Importer første løp</button>` : ""}</div>`;
@@ -459,7 +463,7 @@
     const rounds = L.rounds || [], races = L.races || [];
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const day = (d) => { if (!d) return null; const x = new Date(d + "T12:00:00"); return isNaN(x) ? null : x; };
-    const fmt = (x) => { const t = x.toLocaleDateString("nb-NO", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+    const fmt = (x) => { const t = x.toLocaleDateString(I18N.locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); };
     const done = (i) => races.some((ra) => S.results["r" + (i + 1) + "-" + ra.key]);
     const next = rounds.findIndex((rd, i) => !done(i) && (!day(rd.date) || day(rd.date) >= today));
     const pens = pensByRid(), dm = driverMap();
@@ -498,7 +502,7 @@
     const mode = d2on ? S.resMode : "all";
     const m = raceModel(L, res, mode);
     const d2n = (L.d2 && L.d2.name) || "Division 2";
-    const imported = res.importedAt ? new Date(res.importedAt).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" }) : "";
+    const imported = res.importedAt ? new Date(res.importedAt).toLocaleString(I18N.locale, { dateStyle: "short", timeStyle: "short" }) : "";
     const confirmDel = S.confirm === "delRes:" + res.id;
     const srcTxt = { fil: "fra filen", beregnet: "beregnet fra snittid × runder", manuell: "lagt inn manuelt" }[res.raceTimeSrc] || "";
     const rtCtl = S.canWrite ? `<label class="rtbox"><span>Løpstid vinner</span><input id="rtInput" class="mono" value="${esc(CORE.fmtTime(res.raceTime))}" placeholder="mm:ss.000" data-chg="raceTime" aria-label="Total løpstid for vinneren" /></label>${srcTxt ? `<span class="muted small">${srcTxt}</span>` : ""}`
@@ -536,13 +540,13 @@
     const penList = raceCases.length ? `<section class="panel" style="margin-top:14px"><h3>Straffer i dette løpet</h3><div class="tablewrap"><table class="grid pentab"><thead><tr><th>Sak</th><th>Fører</th><th>Hendelse</th><th>Straff</th><th>Effekt</th></tr></thead><tbody>
       ${raceCases.flatMap((p) => (decDrivers(p).length ? decDrivers(p) : [{ name: "" }]).map((w) => [p, w])).map(([p, w]) => { const r = m.rows.find((x) => x.key === CORE.norm(w.name));
         const eff = p.decision.outcome !== "pen" ? "Ingen endring" : !p.decision.apply ? "Ikke lagt inn i resultatet" : r ? (r.dq ? "Diskvalifisert, 0 poeng" : (r.origPos && r.origPos !== r.pos ? `${r.origPos}. → ${r.pos}. plass · ` : "") + fmtPts(r.pts) + " poeng") : "";
-        return `<tr><td>${caseLink(p.no, "#" + p.no)}</td><td class="name">${esc(w.name)}</td><td class="muted">${p.lap ? "Runde " + p.lap + " · " : ""}${esc(p.kind || "")}</td><td>${outcomePill(p.decision)}</td><td class="muted">${esc(eff)}</td></tr>`; }).join("")}
+        return `<tr><td>${caseLink(p.no, "#" + p.no)}</td><td class="name">${esc(w.name)}</td><td class="muted">${p.lap ? LAP + " " + p.lap + " · " : ""}${esc(p.kind || "")}</td><td>${outcomePill(p.decision)}</td><td class="muted">${esc(eff)}</td></tr>`; }).join("")}
       </tbody></table></div></section>` : "";
     return head + picker + banner + `<div class="bar">${ctrl}<span class="muted small">${m.rows.length} førere · ${n2} i ${esc(d2n)}${nDq ? " · " + nDq + " DSQ" : ""}</span></div>
       <div class="tablewrap"><table class="grid res"><thead><tr>
         <th class="pos">${mode === "d2" ? "Pos" : "Pos"}</th>${mode === "d2" ? `<th class="num">Totalt</th>` : ""}<th class="num">#</th><th>Fører</th>${clubCol ? `<th class="club">Klubb</th>` : ""}
         ${mode === "all" && d2on ? `<th class="num">Div</th>` : ""}<th>Bil</th><th class="num">Start</th><th class="num">Gap</th><th class="num">Ledet</th>
-        <th class="num">Beste runde</th><th class="num">Runder</th><th class="num">Inc</th><th class="num">Poeng</th><th>Straff</th></tr></thead>
+        <th class="num">Beste runde</th><th class="num">${LAPS}</th><th class="num">Inc</th><th class="num">Poeng</th><th>Straff</th></tr></thead>
         <tbody>${body}</tbody></table></div>
       <p class="legend">Straff: straffer gis av stewards i protestsaker og vises med lenke til saken. Status DQ i filen gir 0 poeng automatisk.${anyProtestLeague() ? ` Var du involvert i en hendelse? <button class="linkbtn" data-act="newProtest" data-rid="${esc(res.id)}">Send inn protest</button>` : ""}</p>${penList}`;
   }
@@ -579,7 +583,7 @@
   function fmtDate(v, withDay) {
     if (!v) return "";
     const d = new Date(v); if (isNaN(d)) return "";
-    return d.toLocaleString("nb-NO", withDay ? { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleString(I18N.locale, withDay ? { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   }
   function penShort(x) {
     if (!x) return "";
@@ -687,7 +691,7 @@
     return `<div class="case ${isOpen(p) ? "open" : ""}"><span class="no">Sak #${p.no}</span>
       <div><div class="lbl">Sendt inn av</div><div class="drvn">${nb ? `<span class="n">#${esc(nb)}</span>` : ""}${esc(by)}</div></div>
       <div><div class="lbl">Mot</div>${agHtml(p)}</div>
-      <div><div class="lbl">Hendelse</div><div>R${p.round} ${esc(raceLabel(L, p.race))}${p.lap ? " · Runde " + p.lap : ""}</div><div class="muted small">${esc(p.kind || "")}</div></div>
+      <div><div class="lbl">Hendelse</div><div>R${p.round} ${esc(raceLabel(L, p.race))}${p.lap ? " · " + LAP + " " + p.lap : ""}</div><div class="muted small">${esc(p.kind || "")}</div></div>
       ${right}
       <div class="act"><button class="btn" data-act="openCase" data-no="${p.no}">Se detaljer</button></div></div>`;
   }
@@ -762,7 +766,7 @@
         <label class="fld s4"><span>Hendelsestype</span><select id="pfKind" data-chg="pform.kind">${cfg.kinds.map((x) => `<option ${sel(x, F.kind)}>${esc(x)}</option>`).join("")}</select></label>
         ${isRC ? "" : `<label class="fld s2"><span>Ditt bilnummer</span><input id="pfByNum" data-chg="pform.byNum" value="${esc(F.byNum)}" inputmode="numeric" maxlength="10" /></label>`}
         ${F.multi ? "" : `<label class="fld s2"><span>Protestert bilnummer</span><input id="pfAgainstNum" data-chg="pform.againstNum" value="${esc(F.againstNum)}" inputmode="numeric" maxlength="10" /></label>`}
-        <label class="fld s2"><span>Runde</span><input id="pfLap" data-chg="pform.lap" type="number" min="0" max="999" inputmode="numeric" value="${esc(F.lap)}" required /></label>
+        <label class="fld s2"><span>${LAP}</span><input id="pfLap" data-chg="pform.lap" type="number" min="0" max="999" inputmode="numeric" value="${esc(F.lap)}" required /></label>
         <label class="fld s2"><span>Replay-tid (valgfritt)</span><input id="pfReplay" data-chg="pform.replay" class="mono" value="${esc(F.replay)}" placeholder="mm:ss" maxlength="20" /></label>
         <div class="s4 quota"><span>Protester igjen i runden: <b>${isRC ? "ingen grense eller frist for " + esc(F.by) : !F.by ? "velg fører" : q == null ? "…" : q + " av " + cfg.perRound}</b></span><span>Runde og replay-tid finner du i iRacing-replayen (klokken nederst).</span></div>
         <label class="fld s4"><span>Beskrivelse</span><textarea id="pfDescr" data-chg="pform.descr" maxlength="4000" required placeholder="Kort og saklig: hva skjedde, og hvem gjorde hva?">${esc(F.descr)}</textarea></label>
@@ -817,7 +821,7 @@
           <div class="mid">MOT</div>
           <div><div class="lbl">Protest mot</div>${agHtml(p)}</div></div>
           <h3>Hendelse</h3>
-          <p class="meta">R${p.round} ${esc(trackOf(L, p.round))} · ${esc(raceLabel(L, p.race))}${p.lap != null ? " · Runde " + p.lap : ""}${p.replay ? " · Replay " + esc(p.replay) : ""}${p.place ? " · " + esc(p.place) : ""}</p>
+          <p class="meta">R${p.round} ${esc(trackOf(L, p.round))} · ${esc(raceLabel(L, p.race))}${p.lap != null ? " · " + LAP + " " + p.lap : ""}${p.replay ? " · Replay " + esc(p.replay) : ""}${p.place ? " · " + esc(p.place) : ""}</p>
           ${p.kind ? `<p><span class="badge">${esc(p.kind)}</span></p>` : ""}
           <p class="descr">${esc(p.descr)}</p></div>
         ${safeUrl(p.video) ? `<div class="panel"><h3>Video</h3>${videoBlock(p.video)}</div>` : ""}
@@ -947,7 +951,7 @@
     return `<section class="panel" style="max-width:780px">
       <p class="small"><button class="linkbtn" data-act="openCase" data-no="${p.no}">← Tilbake til sak #${p.no}</button></p>
       <h2>${p.status === "appealed" ? "Behandle anke i" : "Avgjør"} sak #${p.no}</h2>
-      <p class="muted">R${p.round} ${esc(raceLabel(L, p.race))}${p.lap != null ? " · Runde " + p.lap : ""} · ${esc(by)} mot ${esc(ag)}${p.kind ? " · " + esc(p.kind) : ""}</p>
+      <p class="muted">R${p.round} ${esc(raceLabel(L, p.race))}${p.lap != null ? " · " + LAP + " " + p.lap : ""} · ${esc(by)} mot ${esc(ag)}${p.kind ? `<span> · ${esc(p.kind)}</span>` : ""}</p>
       ${dr ? `<div class="status prov"><b>Utkast</b><span>Lagret av ${esc(staffName(dr.e))}, ${fmtDate(dr.e.at, true)}. Ikke publisert ennå. Førere og publikum ser bare «Under behandling».</span></div>` : ""}
       ${assessments(p).length ? assessList(p) : `<p class="callout">Ingen stewards har lagt inn vurdering ennå. Bruk «Behandle saken» først hvis flere skal uttale seg.</p>`}
       <form data-form="decide">
@@ -1018,7 +1022,7 @@
         ${mism ? `<li class="warn">Filen ser ut til å være <b>${esc(mism)}</b> (${esc(P.kindSrc === "økt" ? "økt" : "poengsystem")} «${esc(P.kind)}»), men du har valgt ${esc(raceLabel(L, I.race))}. Sjekk at du har riktig fil og riktig løp.</li>` : ""}
         ${plan ? `<li>«Lagre alle» lagrer ${sess.map((s, i) => `${esc(s.name)} som R${I.round} ${esc(raceLabel(L, plan[i]))}`).join(" og ")}.${planOver.length ? ` <span class="warnt">${planOver.length === planIds.length ? (planIds.length === 2 ? "Begge" : "Alle") : planOver.map((x) => esc(raceLabel(L, x.split("-").slice(1).join("-")))).join(" og ")} har resultat fra før, som blir erstattet, og straffer som er satt nullstilles.</span>` : ""}</li>` : ""}
         ${exists ? `<li class="warn">Runde ${I.round} ${esc(raceLabel(L, I.race))} har allerede et resultat. Det blir erstattet, og straffer som er satt nullstilles.</li>` : ""}</ul>
-        <div class="tablewrap short"><table class="grid res"><thead><tr><th class="pos">Pos</th><th>Fører</th><th class="num">Div</th><th>Bil</th><th class="num">Runder</th><th class="num">Gap</th><th class="num">Beste</th><th>Status</th></tr></thead><tbody>
+        <div class="tablewrap short"><table class="grid res"><thead><tr><th class="pos">Pos</th><th>Fører</th><th class="num">Div</th><th>Bil</th><th class="num">${LAPS}</th><th class="num">Gap</th><th class="num">Beste</th><th>Status</th></tr></thead><tbody>
         ${rows.map((r) => { const d = dm.get(CORE.norm(r.name)); const div = r.cls === 1 || r.cls === 2 ? r.cls : d ? d.div || 1 : 1;
           return `<tr class="${r.dq ? "isdq" : ""}"><td class="pos">${r.pos}</td><td class="name">${esc(r.name)}${d ? "" : ` <span class="tag">ny</span>`}</td><td class="num"><span class="div d${div}">${div}</span></td><td class="car">${esc(r.car)}</td><td class="num">${r.laps}</td><td class="num mono">${esc(r.gap)}</td><td class="num mono">${esc(r.best)}</td><td>${esc(r.out)}</td></tr>`; }).join("")}
         </tbody></table></div>
@@ -1377,6 +1381,7 @@
 
   /* ---------------- hendelser ---------------- */
   const ACT = {
+    lang: (b) => I18N.set(b.dataset.v),
     home: () => { S.login = false; S.newLeague = false; S.confirm = null; S.tab = "standings"; render(); window.scrollTo(0, 0); },
     login: () => { S.login = true; S.loginMode = "in"; S.loginSent = ""; render(); },
     closeLogin: () => { S.login = false; S.changePw = false; render(); },

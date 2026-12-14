@@ -8,7 +8,7 @@ standings og resultater uten å logge inn.
   DNS: CNAME `resultater` → `jurgmaister.github.io` hos Domeneshop, styrt av NSRC. Den gamle adressen
   jurgmaister.github.io/csl-resultater sender videre.) Supabase Auth har ny Site URL og redirect `https://resultater.nsrc.no/**`.
 - Data og innlogging: Supabase-prosjektet «CSL Resultater» (adresse og publishable key i `js/config.js`)
-- Språk: grensesnittet er på norsk (bokmål). Eksporterte tabeller (PDF/PNG/Excel) har engelske
+- Språk: grensesnittet er på norsk (bokmål), med valg av engelsk (`js/i18n.js`). Eksporterte tabeller (PDF/PNG/Excel) har engelske
   overskrifter, slik CSL poster dem på Discord i dag.
 
 ## Oppbygning
@@ -24,6 +24,7 @@ siste først når noen eksporterer.
 | `js/export.js` | PDF, PNG (canvas), Excel og CSV i CSL-design. SDK-fil for overlay (standings og per løp) lages av `CORE.sdkCsv` (name,clubname,custid,points). Klubb = iRacing-flagget (`flair_name` i JSON, kolonne «Club»/«Flair» i CSV), lagret per fører i `leagues.config.clubs` (nøkkel `CORE.clubKey`: «c»+iRacing-ID eller «n»+navn) ved import. Klubb vises ikke på nettsiden (bare flagget, ikke team; iRacing-filene har ikke team), men brukes i SDK-filen |
 | `js/data.js` | Supabase-lag med doc()/collection()-grensesnitt mot stier som `leagues/{id}/results/{rid}` |
 | `js/app.js` | Grensesnittet: faner Schedule (runder med dato, session start `rounds[i].start`, løpsstart `rounds[i].race`, status og vinnere, pluss Raceday-programmet `leagues.config.raceday` = `[{session, min, info}]` med klokkeslett regnet fra start; løpsslutt `rounds[i].end` settes ved lagring = start + hele programmet, ellers løpsstart; tom løpsstart hentes fra første Heat/Race/Feature i programmet), Standings, Resultater, Protester, Importer, Førere, Oppsett liga (alt per liga, «Lagre oppsett») og Admin (arrangører, passord, stewards; gjelder alle ligaer, lagres med en gang); innlogging |
+| `js/i18n.js` | Språkvalg norsk/engelsk (knappene NO/EN øverst; `?lang=en` i adressen, lagret i `localStorage` «csl-lang», ellers nettleserens språk: skandinavisk gir norsk, annet engelsk). Koden skriver tekst på norsk; på engelsk oversetter en MutationObserver tekstnoder og `placeholder`/`title`/`aria-label` med ordlisten `EN` (`{}` = verdi som settes inn). Ny tekst i grensesnittet må legges inn i `EN`, ellers vises den på norsk. Tekst i et eget element blir egen tekstnode: del opp sammensatte setninger med `<span>`. Tvetydige ord skrives direkte på riktig språk (`LAP`/`LAPS` i app.js: «runde» = lap). `data-notr` hindrer oversetting. Datoer bruker `I18N.locale` |
 | `js/config.js` | Supabase-adresse og publishable key (offentlige, trygge i koden) |
 | `supabase/schema.sql` | Tabeller, tilgangsregler (RLS) og sanntid |
 | `supabase/protester.sql` | Protestsystemet alene (samme innhold som nederst i `schema.sql`), for eksisterende prosjekt |
