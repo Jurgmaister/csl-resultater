@@ -335,7 +335,7 @@
         <button class="${mode === "d2" ? "on" : ""}" data-act="stMode" data-v="d2">${esc(d2n)}</button></div>` : "";
     const head = `<div class="viewhead"><div><h2>${esc(m.title)}</h2>
       <p class="muted">${nRes} av ${CORE.raceKeys(L).length} løp kjørt<span>${+L.bestOf ? ` · beste ${+L.bestOf} teller` : " · alle løp teller"}</span>${m.st.bonus.on ? `<span> · ${fmtPts(m.st.bonus.pts)} bonuspoeng ${m.st.bonus.per === "race" ? "per løp" : m.st.bonus.per === "round" ? "per runde" : ""} for samme bil i alle løp man kjører${m.st.bonus.min ? ` (minst ${m.st.bonus.min} løp)` : ""}${m.st.bonus.per !== "season" ? ", fra andre runde man kjører (lagt til)" : m.st.bonus.done ? " (lagt til)" : ", gis når alle løp er kjørt"}</span>` : ""}</p></div>
-      <div class="tools">${seg}${exportBar("st")}</div></div>`;
+      <div class="tools">${viewSeg("st")}${seg}${exportBar("st")}</div></div>`;
     if (!m.st.rows.length) return head + `<div class="empty"><h3>Ingen resultater ennå</h3><p class="muted">Standings fylles ut så snart første løp er importert.</p>
       ${S.canWrite ? `<button class="btn primary" data-act="tab" data-v="import">Importer første løp</button>` : ""}</div>`;
     const keys = m.st.keys;
@@ -378,10 +378,42 @@
       ${decided.slice().sort((a, b) => b.round - a.round || b.no - a.no).map((p) => `<tr><td>R${p.round} ${esc(raceLabel(L, p.race))}</td><td>${caseLink(p.no, "#" + p.no)}</td>
         <td class="name">${esc(decDriverName(p))}</td><td>${outcomePill(p.decision)}${p.decision.outcome === "pen" && !p.decision.apply ? ` <span class="muted small">ikke i resultatet</span>` : ""}</td>
         <td class="muted">${esc(p.kind || "")}</td><td class="muted">${fmtDate(p.decision.at)}</td></tr>`).join("")}</tbody></table></div></section>` : "";
+    if (viewMode("st") === "compact") return head + banner + stCompact(L, m, keys, { pOn, open, penCount, carCell, cbOn, divCol }) + seasonTab;
     return head + banner + `<div class="tablewrap${sty ? " sty-" + sty : ""}"><table class="grid st">
       <thead><tr><th rowspan="2" class="pos stk">Pos</th><th rowspan="2" class="name stk">Fører</th>${clubCol ? `<th rowspan="2" class="club">Klubb</th>` : ""}${divCol ? `<th rowspan="2" class="num">Div</th>` : ""}${thG}${pOn ? `<th rowspan="2" class="num" title="Straffer og advarsler fra protestsaker">Straff</th>` : ""}${cbOn ? `<th rowspan="2" class="num" title="Bonus for samme bil i alle løp">Fast bil</th>` : ""}<th rowspan="2" class="num tot">Total</th></tr><tr>${thR}</tr></thead>
       <tbody>${body}</tbody></table></div>
       <p class="legend"><span class="sw p1"></span>1. plass <span class="sw p2"></span>2. plass <span class="sw p3"></span>3. plass i løpet${+L.bestOf ? ` <span class="drop">00</span> ikke tellende` : ""}${pOn ? ` · <span class="cellmark demo">00</span> poeng endret av straff (trykk for sak) · <span class="cellopen demo">00</span> protest til behandling` : ""}${cbOn ? ` · Fast bil: <span class="cbs ok">Ligger an</span> samme bil i alle løp så langt, <span class="cbs lost">Mistet</span> byttet bil (hold over eller trykk for å se hvorfor)` : ""}</p>${seasonTab}`;
+  }
+
+  /** Kompakt standings: plass, fører, avstand til lederen og poeng. Trykk på en fører for poeng per løp, straffer og fast bil. */
+  function stCompact(L, m, keys, o) {
+    const lead = m.st.rows.length ? m.st.rows[0].total : 0;
+    const openSet = S.stOpen || new Set();
+    const rows = m.st.rows.map((r) => {
+      const isOpenRow = openSet.has(r.key);
+      const behind = lead - r.total;
+      let det = "";
+      if (isOpenRow) {
+        const byRound = new Map();
+        keys.forEach((k) => { const c = r.cells[k.id]; if (!c) return; (byRound.get(k.round) || byRound.set(k.round, []).get(k.round)).push([k, c]); });
+        const rounds = [...byRound.entries()].map(([n, list]) => `<div class="stdr"><b>R${n} ${esc(trackOf(L, n))}</b> ${list.map(([k, c]) => {
+          const pp = c.pp || [], op = o.open.filter((p) => p.round + "" === k.round + "" && p.race === k.race && isAccused(p, r.key));
+          const caseNo = pp.length ? pp[0].case : op.length ? op[0].no : null;
+          const cls = ["stdp", c.dq ? "dsq" : c.rank <= 3 ? "p" + c.rank : "", c.dropped ? "drop" : "", pp.length ? "cellmark" : "", op.length ? "cellopen" : ""].join(" ");
+          const inner = `${esc(k.label)} <b>${c.dq ? "DSQ" : fmtPts(c.pts)}</b>`;
+          return caseNo ? `<button class="${cls}" data-act="openCase" data-no="${caseNo}">${inner}</button>` : `<span class="${cls}">${inner}</span>`; }).join("")}</div>`).join("");
+        const pc = o.pOn ? o.penCount(r.key) : [];
+        const nPen = pc.filter((p) => p.decision.outcome === "pen").length, nWarn = pc.length - nPen;
+        det = `<tr class="stdet"><td colspan="4">${rounds || `<span class="muted">Ingen løp kjørt.</span>`}
+          ${o.divCol ? `<div class="stdr">Divisjon <span class="div d${r.div || 1}">${r.div || 1}</span></div>` : ""}
+          ${pc.length ? `<div class="stdr"><button class="linkbtn sm" data-act="pFilterDrv" data-name="${esc(r.name)}">${nPen} straff, ${nWarn} advarsel</button></div>` : ""}
+          ${o.cbOn && r.car ? `<div class="stdr">Fast bil: ${o.carCell(r)}</div>` : ""}</td></tr>`;
+      }
+      return `<tr class="strow ${isOpenRow ? "open" : ""}" data-act="stOpen" data-v="${esc(r.key)}" aria-expanded="${isOpenRow}"><td class="pos">${r.pos}</td>
+        <td class="name">${esc(r.name)} <span class="chev" aria-hidden="true">${isOpenRow ? "▴" : "▾"}</span></td><td class="num muted">${behind > 0 ? "−" + fmtPts(Math.round(behind * 100) / 100) : ""}</td><td class="num tot">${fmtPts(r.total)}</td></tr>${det}`;
+    }).join("");
+    return `<div class="tablewrap"><table class="grid st compact"><thead><tr><th class="pos">Pos</th><th>Fører</th><th class="num" title="Poeng bak lederen">Bak</th><th class="num">Poeng</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="legend">Trykk på en fører for poeng i hver runde, straffer og fast bil. Velg «Full» for hele tabellen.</p>`;
   }
 
   function exportBar(kind) {
@@ -486,6 +518,33 @@
       ${racedayOf(L).length ? `<section class="raceday"><h3>Raceday</h3>${racedayTable(racedayOf(L), (rounds[next] || rounds.find((r) => r.start) || {}).start)}</section>` : ""}`;
   }
 
+  /** Valg av løp: nedtrekksmeny gruppert per runde, med «Samlet» per runde, og piler til forrige/neste løp med resultat. */
+  function raceOptions(L) {
+    const out = [];
+    (L.rounds || []).forEach((rd, i) => {
+      const n = i + 1, races = L.races || [];
+      const items = races.map((ra) => { const id = "r" + n + "-" + ra.key; return { id, label: ra.label, has: !!S.results[id] }; });
+      if (races.length > 1 && items.filter((x) => x.has).length > 1) items.push({ id: "sum-" + n, label: "Samlet", has: true, sum: true });
+      out.push({ n, track: rd.track || "", items });
+    });
+    return out;
+  }
+  function racePicker(L) {
+    const groups = raceOptions(L);
+    const seq = groups.flatMap((g) => g.items.filter((x) => x.has).map((x) => x.id));
+    const at = seq.indexOf(S.sel);
+    const prev = at > 0 ? seq[at - 1] : at < 0 && seq.length ? seq[seq.length - 1] : "", next = at >= 0 && at < seq.length - 1 ? seq[at + 1] : "";
+    const opts = groups.map((g) => `<optgroup label="R${g.n} ${esc(g.track || "Runde " + g.n)}">${g.items.map((x) =>
+      `<option value="${x.id}" ${S.sel === x.id ? "selected" : ""}>R${g.n} ${esc(g.track || "")} · ${esc(x.label)}${x.has ? "" : " – ikke kjørt"}</option>`).join("")}</optgroup>`).join("");
+    return `<div class="rpick"><button class="btn" data-act="sel" data-v="${prev}" ${prev ? "" : "disabled"} aria-label="Forrige løp">‹</button>
+      <label class="sr" for="raceSel">Løp</label><select id="raceSel" data-chg="raceSel">${opts}</select>
+      <button class="btn" data-act="sel" data-v="${next}" ${next ? "" : "disabled"} aria-label="Neste løp">›</button></div>`;
+  }
+
+  /** Full eller kompakt visning (k = "res" eller "st"; lagres i nettleseren; uten valg: kompakt på smal skjerm). */
+  const viewMode = (k) => store.get("csl-" + k + "view") || (window.innerWidth < 700 ? "compact" : "full");
+  const viewSeg = (k) => `<div class="seg" title="${k === "st" ? "Kompakt viser plass, fører, avstand og poeng. Trykk på en fører for detaljer" : "Kompakt viser bare plass, fører, gap og poeng"}"><button class="${viewMode(k) === "full" ? "on" : ""}" data-act="viewMode" data-k="${k}" data-v="full">Full</button><button class="${viewMode(k) === "compact" ? "on" : ""}" data-act="viewMode" data-k="${k}" data-v="compact">Kompakt</button></div>`;
+
   /** Runden samlet: poeng i hvert løp i runden og sum, sortert på sum (lik sum: best i siste løp). Kompakt, passer på mobil. */
   function viewRoundSum(L, n, picker) {
     const races = (L.races || []).filter((ra) => S.results["r" + n + "-" + ra.key]);
@@ -515,16 +574,11 @@
       <p class="muted small">Poeng i hvert løp i runden, med straffer. Lik sum avgjøres av plassering i siste løp. Trykk på et løp over for hele resultatlisten.</p>`;
   }
 
-  /** Full eller kompakt resultatliste (lagres i nettleseren; uten valg: kompakt på smal skjerm). */
-  const resView = () => store.get("csl-resview") || (window.innerWidth < 700 ? "compact" : "full");
-
   function viewResults(L) {
     const keys = CORE.raceKeys(L);
     const have = keys.filter((k) => S.results[k.id]);
     if (!S.sel || (!keys.find((k) => k.id === S.sel) && !/^sum-\d+$/.test(S.sel))) S.sel = have.length ? have[have.length - 1].id : keys[0] && keys[0].id;
-    const picker = `<div class="picker">${(L.rounds || []).map((rd, i) => `<div class="rcard"><div class="rt"><span class="rn">R${i + 1}</span> ${esc(rd.track || "Bane ikke satt")}</div>
-      <div class="chips">${(L.races || []).map((ra) => { const id = "r" + (i + 1) + "-" + ra.key; const has = !!S.results[id];
-        return `<button class="chip ${has ? "has" : ""} ${S.sel === id ? "on" : ""}" data-act="sel" data-v="${id}">${esc(ra.short || ra.label)}</button>`; }).join("")}${(L.races || []).length > 1 && (L.races || []).filter((ra) => S.results["r" + (i + 1) + "-" + ra.key]).length > 1 ? `<button class="chip has sum ${S.sel === "sum-" + (i + 1) ? "on" : ""}" data-act="sel" data-v="sum-${i + 1}" title="Alle løpene i runden samlet">Samlet</button>` : ""}</div></div>`).join("")}</div>`;
+    const picker = racePicker(L);
     const sm = /^sum-(\d+)$/.exec(S.sel || "");
     if (sm) return viewRoundSum(L, +sm[1], picker);
     const res = S.results[S.sel];
@@ -546,7 +600,7 @@
         : `<button class="btn sm ghost" data-act="askDelRes">Slett resultat</button>`}` : "";
     const head = `<div class="viewhead"><div><h2>R${res.round} ${esc(raceLabel(L, res.race))} · ${esc(trackOf(L, res.round))}</h2>
       <p class="muted">${esc(res.format || "")}${res.source ? " · " + esc(res.source) : ""}${imported ? " · importert " + imported : ""}</p></div>
-      <div class="tools"><div class="seg" title="Kompakt viser bare plass, fører, gap og poeng"><button class="${resView() === "full" ? "on" : ""}" data-act="resView" data-v="full">Full</button><button class="${resView() === "compact" ? "on" : ""}" data-act="resView" data-v="compact">Kompakt</button></div>${d2on ? `<div class="seg"><button class="${mode === "all" ? "on" : ""}" data-act="resMode" data-v="all">Totalt</button><button class="${mode === "d2" ? "on" : ""}" data-act="resMode" data-v="d2">${esc(d2n)}</button></div>` : ""}${exportBar("race")}</div></div>`;
+      <div class="tools">${viewSeg("res")}${d2on ? `<div class="seg"><button class="${mode === "all" ? "on" : ""}" data-act="resMode" data-v="all">Totalt</button><button class="${mode === "d2" ? "on" : ""}" data-act="resMode" data-v="d2">${esc(d2n)}</button></div>` : ""}${exportBar("race")}</div></div>`;
     const list = mode === "d2" ? m.rows.filter((r) => r.d2pos != null || (r.dq && r.div === 2)) : m.rows;
     const gap = gapFn(m.rows, mode, res);
     const pOn = protestsOn(L);
@@ -578,7 +632,7 @@
         return `<tr><td>${caseLink(p.no, "#" + p.no)}</td><td class="name">${esc(w.name)}</td><td class="muted">${p.lap ? LAP + " " + p.lap + " · " : ""}${esc(p.kind || "")}</td><td>${outcomePill(p.decision)}</td><td class="muted">${esc(eff)}</td></tr>`; }).join("")}
       </tbody></table></div></section>` : "";
     return head + picker + banner + `<div class="bar">${ctrl}<span class="muted small">${m.rows.length} førere · ${n2} i ${esc(d2n)}${nDq ? " · " + nDq + " DSQ" : ""}</span></div>
-      <div class="tablewrap"><table class="grid res ${resView() === "compact" ? "compact" : ""}"><thead><tr>
+      <div class="tablewrap"><table class="grid res ${viewMode("res") === "compact" ? "compact" : ""}"><thead><tr>
         <th class="pos">${mode === "d2" ? "Pos" : "Pos"}</th>${mode === "d2" ? `<th class="num">Totalt</th>` : ""}<th class="num x">#</th><th>Fører</th>${clubCol ? `<th class="club">Klubb</th>` : ""}
         ${mode === "all" && d2on ? `<th class="num x">Div</th>` : ""}<th class="x">Bil</th><th class="num x">Start</th><th class="num">Gap</th><th class="num x">Ledet</th>
         <th class="num x">Beste runde</th><th class="num x">${LAPS}</th><th class="num x">Inc</th><th class="num">Poeng</th><th class="${noPen ? "x" : ""}">Straff</th></tr></thead>
@@ -1426,9 +1480,10 @@
     rmAdmin: async (b) => { const ok = await write(() => DATA.removeAdmin(b.dataset.email), "Arrangøren er fjernet."); if (ok) { S.admins = null; render(); } },
     tab: (b) => { S.tab = b.dataset.v; S.confirm = null; render(); window.scrollTo(0, 0); },
     stMode: (b) => { S.stMode = b.dataset.v; render(); },
-    resView: (b) => { store.set("csl-resview", b.dataset.v); render(); },
+    viewMode: (b) => { store.set("csl-" + b.dataset.k + "view", b.dataset.v); render(); },
+    stOpen: (b) => { const k = b.dataset.v; S.stOpen = S.stOpen || new Set(); S.stOpen.has(k) ? S.stOpen.delete(k) : S.stOpen.add(k); render(); },
     resMode: (b) => { S.resMode = b.dataset.v; render(); },
-    sel: (b) => { S.sel = b.dataset.v; S.confirm = null; render(); },
+    sel: (b) => { if (!b.dataset.v) return; S.sel = b.dataset.v; S.confirm = null; render(); },
     newLeague: () => { S.newLeague = true; render(); },
     cancelNew: () => { S.newLeague = false; render(); },
     importFor: (b) => { S.imp.round = +b.dataset.round; S.imp.race = b.dataset.race; S.tab = "import"; render(); },
@@ -1752,6 +1807,7 @@
     if (/^(raceday\.|rounds\.\d+\.start$)/.test(t.dataset.dr || "")) { setDraft(t.dataset.dr, t.value); render(); return; }
     if (!c) return;
     if (c === "league") { selectLeague(t.value); return; }
+    if (c === "raceSel") { S.sel = t.value; S.confirm = null; render(); return; }
     if (c.startsWith("pf.")) { S.pv.f[c.slice(3)] = t.value; render(); return; }
     if (c === "pform.league") {
       const keep = { ...(S.pf || {}), chosen: true, rid: "", by: "", byNum: "", against: "", againstNum: "", kind: "", ags: [] };

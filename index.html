@@ -149,6 +149,13 @@ table.grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .chip{font:600 13px var(--body);border:1px dashed var(--line);background:transparent;color:var(--muted);border-radius:14px;padding:3px 11px;cursor:pointer}
 .chip.has{border-style:solid;background:var(--surface2);color:var(--ink)}
 .grid.res.compact .x{display:none}.grid.res.compact td.name{white-space:normal}
+.rpick{display:flex;gap:6px;margin-bottom:14px;max-width:520px}.rpick select{flex:1;min-width:0;font:600 15px var(--body);padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}.rpick .btn{min-width:42px;justify-content:center;font-size:18px}
+.grid.st.compact td.name{white-space:normal}.grid.st.compact tr.strow{cursor:pointer}.grid.st.compact tr.strow:hover td{background:var(--surface2)}.grid.st.compact tr.open td{background:var(--d2-soft)}
+.grid.st.compact .chev{color:var(--muted);font-size:11px}.grid.st.compact .pos{width:34px}
+.grid.st.compact tr.stdet td{background:var(--surface2);white-space:normal;padding:6px 10px 10px 42px;font-size:13px}
+.stdr{margin:3px 0;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.stdr>b{margin-right:4px}
+.stdp{display:inline-block;border:1px solid var(--line);border-radius:12px;padding:1px 8px;background:var(--surface);font:500 13px var(--body);color:var(--ink)}
+button.stdp{cursor:pointer}.stdp.p1{background:var(--p1)}.stdp.p2{background:var(--p2)}.stdp.p3{background:var(--p3)}.stdp.drop{text-decoration:line-through;opacity:.6}.stdp.dsq{color:var(--bad)}.stdp.cellmark{border-color:var(--accent)}.stdp.cellopen{border-style:dashed;border-color:var(--warn)}
 .chip.sum{border-color:var(--d2);color:var(--d2)}.chip.sum.on{background:var(--d2);color:#fff}
 .sumtab td.name{white-space:normal;min-width:130px}.sumtab td.num,.sumtab th.num{width:1%;white-space:nowrap}.sumtab tr.sumwin td{font-weight:700}
 .sumtab td.num.p1{background:var(--p1-soft,#fff3c4)}.sumtab td.num.p2{background:var(--p2-soft,#eceff3)}.sumtab td.num.p3{background:var(--p3-soft,#f7e1d0)}
@@ -325,12 +332,12 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 <main class="wrap" id="view"></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=2026-12-14d"></script>
+<script src="js/config.js?v=2026-12-14e"></script>
 <script>const CSL_LOGO = "assets/csl-logo.jpg"; document.getElementById("brandLogo").src = CSL_LOGO;</script>
-<script src="js/i18n.js?v=2026-12-14d"></script>
-<script src="js/core.js?v=2026-12-14d"></script>
-<script src="js/export.js?v=2026-12-14d"></script>
-<script src="js/data.js?v=2026-12-14d"></script>
-<script src="js/app.js?v=2026-12-14d"></script>
+<script src="js/i18n.js?v=2026-12-14e"></script>
+<script src="js/core.js?v=2026-12-14e"></script>
+<script src="js/export.js?v=2026-12-14e"></script>
+<script src="js/data.js?v=2026-12-14e"></script>
+<script src="js/app.js?v=2026-12-14e"></script>
 </body>
 </html>
