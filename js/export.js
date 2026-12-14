@@ -7,6 +7,7 @@ const EXPORT = (() => {
     csl: { label: "CSL (rød / grønn / blå)", title: "#FC0003", titleInk: "#FFFFFF", head: "#8ED152", headInk: "#141c2b", rowA: "#9DC3EA", rowB: "#D9E2F0" },
     gt4: { label: "GT4 (grønn / rød)", title: "#00B050", titleInk: "#000000", head: "#C00000", headInk: "#FFFFFF", rowA: "#E2EFDA", rowB: "#A9D08E" },
     pcup: { label: "P-Cup (blå / lilla)", title: "#00B0F0", titleInk: "#000000", head: "#7030A0", headInk: "#FFFFFF", rowA: "#DDEBF7", rowB: "#8EA9DB" },
+    academy: { label: "Academy (grå / blå)", title: "#404040", titleInk: "#FFFFFF", head: "#8EA9DB", headInk: "#000000", rowA: "#D9E1F2", rowB: "#9BC2E6" },
   };
   const themeOf = (m) => THEMES[m && m.theme] || THEMES.csl;
   const LIBS = {

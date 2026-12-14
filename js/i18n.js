@@ -322,7 +322,7 @@ const I18N = (() => {
     "Ligaen er skjult.": "The league is hidden.",
     "Bare innloggede arrangører ser den, og stewards fordi den er testmiljø. Andre ser den ikke i menyen, og lenker til den virker ikke.": "Only logged-in organisers can see it, and stewards because it is a test environment. Others do not see it in the menu, and links to it do not work.",
     "Bare innloggede arrangører ser den. Andre ser den ikke i menyen, og lenker til den virker ikke.": "Only logged-in organisers can see it. Others do not see it in the menu, and links to it do not work.",
-    "CSL (rød / grønn / blå)": "CSL (red / green / blue)", "GT4 (grønn / rød)": "GT4 (green / red)", "P-Cup (blå / lilla)": "P-Cup (blue / purple)",
+    "CSL (rød / grønn / blå)": "CSL (red / green / blue)", "GT4 (grønn / rød)": "GT4 (green / red)", "P-Cup (blå / lilla)": "P-Cup (blue / purple)", "Academy (grå / blå)": "Academy (grey / blue)",
     "CSL-logoen brukes": "The CSL logo is used", "Bruk CSL-logoen": "Use the CSL logo",
     "Kolonner: bane, dato,": "Columns: track, date,",
     ". Står løpsstart tom, hentes den fra Raceday-programmet (første Heat/Race/Feature) når du lagrer. Protestfristen regnes fra løpsslutt = session start + hele Raceday-programmet.": ". If race start is empty, it is taken from the Raceday programme (first Heat/Race/Feature) when you save. The protest deadline is counted from race end = session start + the whole Raceday programme.",
