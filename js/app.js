@@ -515,6 +515,9 @@
       <p class="muted small">Poeng i hvert løp i runden, med straffer. Lik sum avgjøres av plassering i siste løp. Trykk på et løp over for hele resultatlisten.</p>`;
   }
 
+  /** Full eller kompakt resultatliste (lagres i nettleseren; uten valg: kompakt på smal skjerm). */
+  const resView = () => store.get("csl-resview") || (window.innerWidth < 700 ? "compact" : "full");
+
   function viewResults(L) {
     const keys = CORE.raceKeys(L);
     const have = keys.filter((k) => S.results[k.id]);
@@ -543,12 +546,13 @@
         : `<button class="btn sm ghost" data-act="askDelRes">Slett resultat</button>`}` : "";
     const head = `<div class="viewhead"><div><h2>R${res.round} ${esc(raceLabel(L, res.race))} · ${esc(trackOf(L, res.round))}</h2>
       <p class="muted">${esc(res.format || "")}${res.source ? " · " + esc(res.source) : ""}${imported ? " · importert " + imported : ""}</p></div>
-      <div class="tools">${d2on ? `<div class="seg"><button class="${mode === "all" ? "on" : ""}" data-act="resMode" data-v="all">Totalt</button><button class="${mode === "d2" ? "on" : ""}" data-act="resMode" data-v="d2">${esc(d2n)}</button></div>` : ""}${exportBar("race")}</div></div>`;
+      <div class="tools"><div class="seg" title="Kompakt viser bare plass, fører, gap og poeng"><button class="${resView() === "full" ? "on" : ""}" data-act="resView" data-v="full">Full</button><button class="${resView() === "compact" ? "on" : ""}" data-act="resView" data-v="compact">Kompakt</button></div>${d2on ? `<div class="seg"><button class="${mode === "all" ? "on" : ""}" data-act="resMode" data-v="all">Totalt</button><button class="${mode === "d2" ? "on" : ""}" data-act="resMode" data-v="d2">${esc(d2n)}</button></div>` : ""}${exportBar("race")}</div></div>`;
     const list = mode === "d2" ? m.rows.filter((r) => r.d2pos != null || (r.dq && r.div === 2)) : m.rows;
     const gap = gapFn(m.rows, mode, res);
     const pOn = protestsOn(L);
     const open = pOn ? S.protests.filter((p) => isOpen(p) && "r" + p.round + "-" + p.race === res.id) : [];
     const clubs = clubMap(L), clubCol = false;
+    const noPen = !list.some((r) => (r.pp && r.pp.length) || penCell(r)); // kompakt: skjul tom straff-kolonne
     const body = list.map((r) => {
       const pos = mode === "d2" ? (r.dq ? "DSQ" : r.d2pos) : r.dq ? "DSQ" : r.cpos;
       const rk = mode === "d2" ? r.d2pos : r.cpos;
@@ -557,11 +561,11 @@
       const op = open.filter((p) => isAccused(p, r.key)).map((p) => `<button class="openpill" data-act="openCase" data-no="${p.no}" title="Protest til behandling mot føreren">Protest #${p.no}</button>`).join("");
       return `<tr class="${r.dq ? "isdq" : ""} ${r.pp && r.pp.length ? "hadpen" : ""}"><td class="pos ${!r.dq && rk <= 3 ? "p" + rk : ""}">${pos}</td>
         ${mode === "d2" ? `<td class="num muted">${r.dq ? "" : r.cpos}</td>` : ""}
-        <td class="num">${esc(r.num)}</td><td class="name">${esc(r.name)}${mv}${op}</td>${clubCol ? `<td class="club">${esc(clubs.get(CORE.norm(r.name)) || r.club || "")}</td>` : ""}
-        ${mode === "all" && d2on ? `<td class="num"><span class="div d${r.div}" title="Divisjon fra ${r.divSrc}">${r.div}</span></td>` : ""}
-        <td class="car">${esc(r.car)}</td><td class="num">${r.start ?? ""}</td><td class="num mono ${(mode === "d2" ? r.d2pos : r.cpos) === 1 && res.raceTime ? "rtime" : ""}">${esc(gap(r))}${r.tpen && !r.dq ? ` <span class="muted small">(inkl. ${fmtPts(r.tpen)} s)</span>` : ""}</td>
-        <td class="num">${r.led}</td><td class="num mono">${esc(r.best)}</td><td class="num">${r.laps}</td><td class="num">${r.inc}</td>
-        <td class="num tot">${fmtPts(pts)}</td><td class="pen">${[...new Set((r.pp || []).map((x) => x.case))].map((no) => r.pp.filter((x) => x.case === no).map((x) => `<span class="penpill">${esc(penShort(x))}</span>`).join(" ") + " " + caseLink(no, "Sak #" + no)).join(" ")}${penCell(r)}</td></tr>`;
+        <td class="num x">${esc(r.num)}</td><td class="name">${esc(r.name)}${mv}${op}</td>${clubCol ? `<td class="club">${esc(clubs.get(CORE.norm(r.name)) || r.club || "")}</td>` : ""}
+        ${mode === "all" && d2on ? `<td class="num x"><span class="div d${r.div}" title="Divisjon fra ${r.divSrc}">${r.div}</span></td>` : ""}
+        <td class="car x">${esc(r.car)}</td><td class="num x">${r.start ?? ""}</td><td class="num mono ${(mode === "d2" ? r.d2pos : r.cpos) === 1 && res.raceTime ? "rtime" : ""}">${esc(gap(r))}${r.tpen && !r.dq ? ` <span class="muted small">(inkl. ${fmtPts(r.tpen)} s)</span>` : ""}</td>
+        <td class="num x">${r.led}</td><td class="num mono x">${esc(r.best)}</td><td class="num x">${r.laps}</td><td class="num x">${r.inc}</td>
+        <td class="num tot">${fmtPts(pts)}</td><td class="pen ${noPen ? "x" : ""}">${[...new Set((r.pp || []).map((x) => x.case))].map((no) => r.pp.filter((x) => x.case === no).map((x) => `<span class="penpill">${esc(penShort(x))}</span>`).join(" ") + " " + caseLink(no, "Sak #" + no)).join(" ")}${penCell(r)}</td></tr>`;
     }).join("");
     const nDq = m.rows.filter((r) => r.dq).length, n2 = m.rows.filter((r) => r.div === 2).length;
     const dl = pOn ? CORE.protestDeadline(L, res.round) : null;
@@ -574,10 +578,10 @@
         return `<tr><td>${caseLink(p.no, "#" + p.no)}</td><td class="name">${esc(w.name)}</td><td class="muted">${p.lap ? LAP + " " + p.lap + " · " : ""}${esc(p.kind || "")}</td><td>${outcomePill(p.decision)}</td><td class="muted">${esc(eff)}</td></tr>`; }).join("")}
       </tbody></table></div></section>` : "";
     return head + picker + banner + `<div class="bar">${ctrl}<span class="muted small">${m.rows.length} førere · ${n2} i ${esc(d2n)}${nDq ? " · " + nDq + " DSQ" : ""}</span></div>
-      <div class="tablewrap"><table class="grid res"><thead><tr>
-        <th class="pos">${mode === "d2" ? "Pos" : "Pos"}</th>${mode === "d2" ? `<th class="num">Totalt</th>` : ""}<th class="num">#</th><th>Fører</th>${clubCol ? `<th class="club">Klubb</th>` : ""}
-        ${mode === "all" && d2on ? `<th class="num">Div</th>` : ""}<th>Bil</th><th class="num">Start</th><th class="num">Gap</th><th class="num">Ledet</th>
-        <th class="num">Beste runde</th><th class="num">${LAPS}</th><th class="num">Inc</th><th class="num">Poeng</th><th>Straff</th></tr></thead>
+      <div class="tablewrap"><table class="grid res ${resView() === "compact" ? "compact" : ""}"><thead><tr>
+        <th class="pos">${mode === "d2" ? "Pos" : "Pos"}</th>${mode === "d2" ? `<th class="num">Totalt</th>` : ""}<th class="num x">#</th><th>Fører</th>${clubCol ? `<th class="club">Klubb</th>` : ""}
+        ${mode === "all" && d2on ? `<th class="num x">Div</th>` : ""}<th class="x">Bil</th><th class="num x">Start</th><th class="num">Gap</th><th class="num x">Ledet</th>
+        <th class="num x">Beste runde</th><th class="num x">${LAPS}</th><th class="num x">Inc</th><th class="num">Poeng</th><th class="${noPen ? "x" : ""}">Straff</th></tr></thead>
         <tbody>${body}</tbody></table></div>
       <p class="legend">Straff: straffer gis av stewards i protestsaker og vises med lenke til saken. Status DQ i filen gir 0 poeng automatisk.${anyProtestLeague() ? ` Var du involvert i en hendelse? <button class="linkbtn" data-act="newProtest" data-rid="${esc(res.id)}">Send inn protest</button>` : ""}</p>${penList}`;
   }
@@ -1422,6 +1426,7 @@
     rmAdmin: async (b) => { const ok = await write(() => DATA.removeAdmin(b.dataset.email), "Arrangøren er fjernet."); if (ok) { S.admins = null; render(); } },
     tab: (b) => { S.tab = b.dataset.v; S.confirm = null; render(); window.scrollTo(0, 0); },
     stMode: (b) => { S.stMode = b.dataset.v; render(); },
+    resView: (b) => { store.set("csl-resview", b.dataset.v); render(); },
     resMode: (b) => { S.resMode = b.dataset.v; render(); },
     sel: (b) => { S.sel = b.dataset.v; S.confirm = null; render(); },
     newLeague: () => { S.newLeague = true; render(); },
