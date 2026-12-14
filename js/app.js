@@ -486,13 +486,44 @@
       ${racedayOf(L).length ? `<section class="raceday"><h3>Raceday</h3>${racedayTable(racedayOf(L), (rounds[next] || rounds.find((r) => r.start) || {}).start)}</section>` : ""}`;
   }
 
+  /** Runden samlet: poeng i hvert løp i runden og sum, sortert på sum (lik sum: best i siste løp). Kompakt, passer på mobil. */
+  function viewRoundSum(L, n, picker) {
+    const races = (L.races || []).filter((ra) => S.results["r" + n + "-" + ra.key]);
+    const d2on = L.d2 && L.d2.enabled;
+    const mode = d2on ? S.resMode : "all";
+    const d2n = (L.d2 && L.d2.name) || "Division 2";
+    const pens = pensByRid(), dm = driverMap(), by = new Map();
+    races.forEach((ra, j) => {
+      const rid = "r" + n + "-" + ra.key;
+      CORE.computeRace(S.results[rid], L, dm, pens[rid]).forEach((r) => {
+        if (mode === "d2" && r.d2pos == null && !(r.dq && r.div === 2)) return;
+        const e = by.get(r.key) || { name: r.name, num: r.num, div: r.div, pts: [], pos: [], tot: 0 };
+        const p = r.dq ? 0 : (mode === "d2" ? r.d2pts ?? 0 : r.pts) || 0;
+        e.pts[j] = r.dq ? "DSQ" : p; e.pos[j] = r.dq ? 999 : (mode === "d2" ? r.d2pos : r.cpos); e.tot += +p; by.set(r.key, e);
+      });
+    });
+    const last = races.length - 1;
+    const rows = [...by.values()].sort((a, b) => b.tot - a.tot || (a.pos[last] ?? 999) - (b.pos[last] ?? 999) || a.name.localeCompare(b.name));
+    const rd = (L.rounds || [])[n - 1] || {};
+    const when = rd.date ? new Date(rd.date + "T12:00").toLocaleDateString(I18N.locale, { day: "numeric", month: "long", year: "numeric" }) : "";
+    const seg = d2on ? `<div class="seg"><button class="${mode === "all" ? "on" : ""}" data-act="resMode" data-v="all">Totalt</button><button class="${mode === "d2" ? "on" : ""}" data-act="resMode" data-v="d2">${esc(d2n)}</button></div>` : "";
+    const body = rows.map((r, i) => `<tr class="${i === 0 ? "sumwin" : ""}"><td class="pos ${i < 3 ? "p" + (i + 1) : ""}">${i + 1}</td><td class="name">${r.num ? `<span class="muted small">#${esc(r.num)}</span> ` : ""}${esc(r.name)}</td>
+      ${races.map((ra, j) => `<td class="num ${r.pos[j] <= 3 ? "p" + r.pos[j] : ""}">${r.pts[j] == null ? "" : r.pts[j] === "DSQ" ? "DSQ" : fmtPts(r.pts[j])}</td>`).join("")}<td class="num tot">${fmtPts(r.tot)}</td></tr>`).join("");
+    return `<div class="viewhead"><div><h2>R${n} ${esc(trackOf(L, n))} · <span>Samlet</span></h2>
+      <p class="muted">${when ? esc(when) + " · " : ""}${rows[0] ? `<span>Vinner av runden: ${esc(rows[0].name)}</span>` : ""}</p></div><div class="tools">${seg}</div></div>${picker}
+      <div class="tablewrap"><table class="grid sumtab"><thead><tr><th class="pos">Pos</th><th>Fører</th>${races.map((ra) => `<th class="num">${esc(ra.label)}</th>`).join("")}<th class="num tot">Poeng</th></tr></thead><tbody>${body}</tbody></table></div>
+      <p class="muted small">Poeng i hvert løp i runden, med straffer. Lik sum avgjøres av plassering i siste løp. Trykk på et løp over for hele resultatlisten.</p>`;
+  }
+
   function viewResults(L) {
     const keys = CORE.raceKeys(L);
     const have = keys.filter((k) => S.results[k.id]);
-    if (!S.sel || !keys.find((k) => k.id === S.sel)) S.sel = have.length ? have[have.length - 1].id : keys[0] && keys[0].id;
+    if (!S.sel || (!keys.find((k) => k.id === S.sel) && !/^sum-\d+$/.test(S.sel))) S.sel = have.length ? have[have.length - 1].id : keys[0] && keys[0].id;
     const picker = `<div class="picker">${(L.rounds || []).map((rd, i) => `<div class="rcard"><div class="rt"><span class="rn">R${i + 1}</span> ${esc(rd.track || "Bane ikke satt")}</div>
       <div class="chips">${(L.races || []).map((ra) => { const id = "r" + (i + 1) + "-" + ra.key; const has = !!S.results[id];
-        return `<button class="chip ${has ? "has" : ""} ${S.sel === id ? "on" : ""}" data-act="sel" data-v="${id}">${esc(ra.short || ra.label)}</button>`; }).join("")}</div></div>`).join("")}</div>`;
+        return `<button class="chip ${has ? "has" : ""} ${S.sel === id ? "on" : ""}" data-act="sel" data-v="${id}">${esc(ra.short || ra.label)}</button>`; }).join("")}${(L.races || []).length > 1 && (L.races || []).filter((ra) => S.results["r" + (i + 1) + "-" + ra.key]).length > 1 ? `<button class="chip has sum ${S.sel === "sum-" + (i + 1) ? "on" : ""}" data-act="sel" data-v="sum-${i + 1}" title="Alle løpene i runden samlet">Samlet</button>` : ""}</div></div>`).join("")}</div>`;
+    const sm = /^sum-(\d+)$/.exec(S.sel || "");
+    if (sm) return viewRoundSum(L, +sm[1], picker);
     const res = S.results[S.sel];
     const k = keys.find((x) => x.id === S.sel);
     if (!res) return `<div class="viewhead"><div><h2>Resultater</h2><p class="muted">Velg et løp. Fylte knapper har resultat.</p></div></div>${picker}

@@ -148,6 +148,9 @@ table.grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font:600 13px var(--body);border:1px dashed var(--line);background:transparent;color:var(--muted);border-radius:14px;padding:3px 11px;cursor:pointer}
 .chip.has{border-style:solid;background:var(--surface2);color:var(--ink)}
+.chip.sum{border-color:var(--d2);color:var(--d2)}.chip.sum.on{background:var(--d2);color:#fff}
+.sumtab td.name{white-space:normal;min-width:130px}.sumtab td.num,.sumtab th.num{width:1%;white-space:nowrap}.sumtab tr.sumwin td{font-weight:700}
+.sumtab td.num.p1{background:var(--p1-soft,#fff3c4)}.sumtab td.num.p2{background:var(--p2-soft,#eceff3)}.sumtab td.num.p3{background:var(--p3-soft,#f7e1d0)}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px}
 .confirm{display:inline-flex;gap:6px;align-items:center;font-weight:600;color:var(--bad)}
@@ -321,12 +324,12 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 <main class="wrap" id="view"></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=2026-12-14b"></script>
+<script src="js/config.js?v=2026-12-14c"></script>
 <script>const CSL_LOGO = "assets/csl-logo.jpg"; document.getElementById("brandLogo").src = CSL_LOGO;</script>
-<script src="js/i18n.js?v=2026-12-14b"></script>
-<script src="js/core.js?v=2026-12-14b"></script>
-<script src="js/export.js?v=2026-12-14b"></script>
-<script src="js/data.js?v=2026-12-14b"></script>
-<script src="js/app.js?v=2026-12-14b"></script>
+<script src="js/i18n.js?v=2026-12-14c"></script>
+<script src="js/core.js?v=2026-12-14c"></script>
+<script src="js/export.js?v=2026-12-14c"></script>
+<script src="js/data.js?v=2026-12-14c"></script>
+<script src="js/app.js?v=2026-12-14c"></script>
 </body>
 </html>

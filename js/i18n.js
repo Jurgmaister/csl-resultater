@@ -296,6 +296,8 @@ const I18N = (() => {
     "Denne løpsserien tar ikke imot nye protester.": "This race series does not accept new protests.",
     "Ingen førere ennå": "No drivers yet", "Importer et løp, så legges førerne inn her automatisk.": "Import a race and the drivers are added here automatically.",
     "Løp {}": "Race {}",
+    "Samlet": "Combined", "Alle løpene i runden samlet": "All races in the round combined", "Vinner av runden: {}": "Round winner: {}",
+    "Poeng i hvert løp i runden, med straffer. Lik sum avgjøres av plassering i siste løp. Trykk på et løp over for hele resultatlisten.": "Points in each race of the round, including penalties. Ties are decided by the position in the last race. Click a race above for the full result list.",
     ", trenger {} til": ", needs {} more", "{}: mistet bonusen": "{}: lost the bonus",
     "{}: Byttet fra {} til {} i {}": "{}: Switched from {} to {} in {}", "{}: Kjørte {} løp, minst {} kreves ({} igjen)": "{}: Drove {} races, at least {} required ({} left)",
     "{}: Kjørte {} løp, minst {} kreves": "{}: Drove {} races, at least {} required",
