@@ -25,6 +25,7 @@ siste først når noen eksporterer.
 | `js/data.js` | Supabase-lag med doc()/collection()-grensesnitt mot stier som `leagues/{id}/results/{rid}` |
 | `js/app.js` | Grensesnittet: faner Schedule (runder med dato, session start `rounds[i].start`, løpsstart `rounds[i].race`, status og vinnere, pluss Raceday-programmet `leagues.config.raceday` = `[{session, min, info}]` med klokkeslett regnet fra start; løpsslutt `rounds[i].end` settes ved lagring = start + hele programmet, ellers løpsstart; tom løpsstart hentes fra første Heat/Race/Feature i programmet), Standings, Resultater (per løp, eller «Samlet» per runde: poeng i hvert løp og sum, `viewRoundSum`, `S.sel` = `sum-{runde}`; løp velges i nedtrekksmeny med piler (`racePicker`); knappen Full/Kompakt skjuler kolonnene med klassen `x`). Standings har også Full/Kompakt: kompakt = plass, fører, bak lederen, poeng, og trykk på en fører viser poeng per runde, straffer og fast bil (`stCompact`, `S.stOpen`). Valgene lagres i `localStorage` «csl-resview»/«csl-stview» (`viewMode`), uten valg kompakt på skjerm under 700 px, Protester, Importer, Førere, Oppsett liga (alt per liga, «Lagre oppsett») og Admin (arrangører, passord, stewards; gjelder alle ligaer, lagres med en gang); innlogging |
 | `js/i18n.js` | Språkvalg norsk/engelsk (knappene NO/EN øverst; `?lang=en` i adressen, lagret i `localStorage` «csl-lang», ellers nettleserens språk: skandinavisk gir norsk, annet engelsk). Koden skriver tekst på norsk; på engelsk oversetter en MutationObserver tekstnoder og `placeholder`/`title`/`aria-label` med ordlisten `EN` (`{}` = verdi som settes inn). Ny tekst i grensesnittet må legges inn i `EN`, ellers vises den på norsk. Tekst i et eget element blir egen tekstnode: del opp sammensatte setninger med `<span>`. Tvetydige ord skrives direkte på riktig språk (`LAP`/`LAPS` i app.js: «runde» = lap). `data-notr` hindrer oversetting. Datoer bruker `I18N.locale` |
+| `js/release.js` | Versjonsnummer og release notes: `RELEASES` (nyeste først, `{v, date, no: [...], en: [...]}`), `APP_VERSION` = nyeste. Vises i bjella øverst til høyre (`relBell` i app.js) bare for arrangører og stewards; rød prikk til man har åpnet den (`localStorage` «csl-relseen») |
 | `js/config.js` | Supabase-adresse og publishable key (offentlige, trygge i koden) |
 | `supabase/schema.sql` | Tabeller, tilgangsregler (RLS) og sanntid |
 | `supabase/protester.sql` | Protestsystemet alene (samme innhold som nederst i `schema.sql`), for eksisterende prosjekt |
@@ -56,7 +57,8 @@ Oppsettet ligger i `leagues.config.protests` (`CORE.protestDefaults`), også reg
 avgjørelsen (`rules`; `CORE.protestRules` legger alltid til «99 Annet» med fritekst). `#protest` i adressen åpner skjemaet.
 En protest kan gjelde flere førere: `against_driver` + `against_more` (jsonb `[{id, name}]`, param `p_more` i `file_protest`).
 Avgjørelsen er lik for alle, men stewards krysser av hvem den gjelder: `decision.drivers` `[{id, name}]` (eldre saker har bare
-`decision.driver`; les med `CORE.decisionDrivers`). Innloggede arrangører og stewards kan sende inn som «Race Control»
+`decision.driver`; les med `CORE.decisionDrivers`). Med «Ulik avgjørelse per fører» (`decision.per` = true) har hver fører egen
+`outcome` («pen»/«warn»/«nfa») og `pens` i `decision.drivers`, og `decision.outcome` er den strengeste; les alltid per fører med `CORE.decisionFor`. Innloggede arrangører og stewards kan sende inn som «Race Control»
 (`by_driver` null, `by_name` = navnet), skrevet rett i tabellen med `DATA.stewardProtest`, uten kvote og frist.
 «Behandle saken»: hver steward legger inn sin vurdering som privat hendelse `kind: "assess"` (`text` = JSON `{sum, sug, pen, comment}`); siste per steward siden siste avgjørelse/gjenåpning/anke vises i saken og i «Avgjør sak». Utkast til avgjørelse: «Lagre utkast» skriver en privat hendelse `kind: "draft"` med `text` = JSON `{sum, d}` (hele skjemaet, også internt notat); siste utkast etter siste avgjørelse/gjenåpning/anke fylles inn i skjemaet. Ingen frist for å publisere. Navn: utad står det «Stewards»; internt viser sakshistorikken «Steward · Navn» ut fra `protest_events.user_id` og `staff_names()`.
 Endringer i skjemaet må kjøres manuelt i Supabase SQL Editor og legges inn i `supabase/schema.sql`.
@@ -96,6 +98,9 @@ logo til venstre, gull/sølv/bronse for 1./2./3. plass i hvert løp. Selve netts
 ## Arbeidsflyt
 
 - Commit og push til `main`; GitHub Pages publiserer automatisk på et par minutter.
+- Hver oppdatering som publiseres, får nytt versjonsnummer og release note: legg en ny versjon øverst i `RELEASES` i
+  `js/release.js` (1.1 → 1.2 osv., 2.0 ved store endringer) med dagens dato og korte punkter på norsk og engelsk om hva som er
+  endret, skrevet for arrangører og stewards. Gjelder fra versjon 1.0 (fargetema Academy, 14. desember 2026).
 - Bytt `?v=` på script-taggene i `index.html` (til dagens dato) når JS-filer endres, ellers kan
   nettleseren bruke en gammel kopi.
 - Bruk GitHubs noreply-adresse som commit-forfatter, ikke en privat e-post.

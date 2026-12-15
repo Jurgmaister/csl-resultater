@@ -223,7 +223,7 @@
     $("#tabs").innerHTML = L && !S.newLeague ? tabs.map(([k, t]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" aria-current="${S.tab === k ? "page" : "false"}">${t}</button>`).join("") : "";
     const em = S.session && S.session.user && S.session.user.email;
     const langSw = `<span class="langsw" data-notr role="group" aria-label="Språk / Language">${[["no", "NO", "Norsk"], ["en", "EN", "English"]].map(([k, t, n]) => `<button class="${I18N.lang === k ? "on" : ""}" data-act="lang" data-v="${k}" title="${n}" aria-pressed="${I18N.lang === k}">${t}</button>`).join("")}</span>`;
-    $("#account").innerHTML = langSw + (S.sb ? (em ? `<button class="who linkbtn inv" data-act="changePw" title="${esc(em)} – trykk for å bytte passord">${esc(em)}</button><button class="btn ghost sm" data-act="logout">Logg ut</button>`
+    $("#account").innerHTML = (S.canSteward ? relBell() : "") + langSw + (S.sb ? (em ? `<button class="who linkbtn inv" data-act="changePw" title="${esc(em)} – trykk for å bytte passord">${esc(em)}</button><button class="btn ghost sm" data-act="logout">Logg ut</button>`
       : `<button class="btn ghost sm" data-act="login">Logg inn</button>`) : "");
     const ro = $("#ro");
     ro.hidden = S.canWrite || !S.ready || !!S.err || S.login;
@@ -348,7 +348,7 @@
     const pOn = protestsOn(L);
     const open = pOn ? S.protests.filter(isOpen) : [];
     const decided = pOn ? S.protests.filter((p) => isDone(p) && p.decision && ["pen", "warn"].includes(p.decision.outcome)) : [];
-    const penCount = (key) => decided.filter((p) => decDrivers(p).some((w) => CORE.norm(w.name) === key));
+    const penCount = (key) => decided.flatMap((p) => decDrivers(p).filter((w) => CORE.norm(w.name) === key).map((w) => ({ p, o: w.outcome })));
     const cbOn = m.st.bonus.on;
     const carCell = (r) => {
       const c = r.car; if (!c) return "";
@@ -359,7 +359,7 @@
     const clubs = clubMap(L), clubCol = false;
     const body = m.st.rows.map((r) => {
       const pc = penCount(r.key);
-      const nPen = pc.filter((p) => p.decision.outcome === "pen").length, nWarn = pc.length - nPen;
+      const nPen = pc.filter((x) => x.o === "pen").length, nWarn = pc.length - nPen;
       return `<tr>
         <td class="pos">${r.pos}</td><td class="name">${esc(r.name)}</td>${clubCol ? `<td class="club">${esc(clubs.get(r.key) || clubs.get(CORE.norm(r.name)) || "")}</td>` : ""}${divCol ? `<td class="num"><span class="div d${r.div || 1}">${r.div || 1}</span></td>` : ""}
         ${keys.map((k, i) => { const c = r.cells[k.id]; if (!c) return `<td class="num${rc(k, i)}"></td>`;
@@ -375,8 +375,8 @@
     const banner = open.length ? `<div class="status prov"><b>Foreløpig</b><span>${open.length === 1 ? "1 protest er" : open.length + " protester er"} til behandling (${open.map((p) => caseLink(p.no)).join(", ")}). Standings blir endelige når sakene er avgjort.</span></div>` : "";
     const seasonTab = decided.length ? `<section class="panel" style="margin-top:14px"><div class="viewhead" style="margin-bottom:6px"><h3 style="margin:0">Straffer og advarsler i sesongen</h3><span class="muted small">Alle avgjørelser med lenke til saken</span></div>
       <div class="tablewrap"><table class="grid pentab"><thead><tr><th>Løp</th><th>Sak</th><th>Fører</th><th>Straff</th><th>Hendelse</th><th>Avgjort</th></tr></thead><tbody>
-      ${decided.slice().sort((a, b) => b.round - a.round || b.no - a.no).map((p) => `<tr><td>R${p.round} ${esc(raceLabel(L, p.race))}</td><td>${caseLink(p.no, "#" + p.no)}</td>
-        <td class="name">${esc(decDriverName(p))}</td><td>${outcomePill(p.decision)}${p.decision.outcome === "pen" && !p.decision.apply ? ` <span class="muted small">ikke i resultatet</span>` : ""}</td>
+      ${decided.slice().sort((a, b) => b.round - a.round || b.no - a.no).flatMap((p) => decDrivers(p).map((w) => [p, w])).map(([p, w]) => `<tr><td>R${p.round} ${esc(raceLabel(L, p.race))}</td><td>${caseLink(p.no, "#" + p.no)}</td>
+        <td class="name">${esc(w.name)}</td><td>${itemPill(w)}${w.outcome === "pen" && !p.decision.apply ? ` <span class="muted small">ikke i resultatet</span>` : ""}</td>
         <td class="muted">${esc(p.kind || "")}</td><td class="muted">${fmtDate(p.decision.at)}</td></tr>`).join("")}</tbody></table></div></section>` : "";
     if (viewMode("st") === "compact") return head + banner + stCompact(L, m, keys, { pOn, open, penCount, carCell, cbOn, divCol }) + seasonTab;
     return head + banner + `<div class="tablewrap${sty ? " sty-" + sty : ""}"><table class="grid st">
@@ -403,7 +403,7 @@
           const inner = `${esc(k.label)} <b>${c.dq ? "DSQ" : fmtPts(c.pts)}</b>`;
           return caseNo ? `<button class="${cls}" data-act="openCase" data-no="${caseNo}">${inner}</button>` : `<span class="${cls}">${inner}</span>`; }).join("")}</div>`).join("");
         const pc = o.pOn ? o.penCount(r.key) : [];
-        const nPen = pc.filter((p) => p.decision.outcome === "pen").length, nWarn = pc.length - nPen;
+        const nPen = pc.filter((x) => x.o === "pen").length, nWarn = pc.length - nPen;
         det = `<tr class="stdet"><td colspan="4">${rounds || `<span class="muted">Ingen løp kjørt.</span>`}
           ${o.divCol ? `<div class="stdr">Divisjon <span class="div d${r.div || 1}">${r.div || 1}</span></div>` : ""}
           ${pc.length ? `<div class="stdr"><button class="linkbtn sm" data-act="pFilterDrv" data-name="${esc(r.name)}">${nPen} straff, ${nWarn} advarsel</button></div>` : ""}
@@ -628,8 +628,8 @@
     const raceCases = pOn ? S.protests.filter((p) => isDone(p) && p.decision && ["pen", "warn"].includes(p.decision.outcome) && "r" + p.round + "-" + p.race === res.id) : [];
     const penList = raceCases.length ? `<section class="panel" style="margin-top:14px"><h3>Straffer i dette løpet</h3><div class="tablewrap"><table class="grid pentab"><thead><tr><th>Sak</th><th>Fører</th><th>Hendelse</th><th>Straff</th><th>Effekt</th></tr></thead><tbody>
       ${raceCases.flatMap((p) => (decDrivers(p).length ? decDrivers(p) : [{ name: "" }]).map((w) => [p, w])).map(([p, w]) => { const r = m.rows.find((x) => x.key === CORE.norm(w.name));
-        const eff = p.decision.outcome !== "pen" ? "Ingen endring" : !p.decision.apply ? "Ikke lagt inn i resultatet" : r ? (r.dq ? "Diskvalifisert, 0 poeng" : (r.origPos && r.origPos !== r.pos ? `${r.origPos}. → ${r.pos}. plass · ` : "") + fmtPts(r.pts) + " poeng") : "";
-        return `<tr><td>${caseLink(p.no, "#" + p.no)}</td><td class="name">${esc(w.name)}</td><td class="muted">${p.lap ? LAP + " " + p.lap + " · " : ""}${esc(p.kind || "")}</td><td>${outcomePill(p.decision)}</td><td class="muted">${esc(eff)}</td></tr>`; }).join("")}
+        const eff = w.outcome !== "pen" ? "Ingen endring" : !p.decision.apply ? "Ikke lagt inn i resultatet" : r ? (r.dq ? "Diskvalifisert, 0 poeng" : (r.origPos && r.origPos !== r.pos ? `${r.origPos}. → ${r.pos}. plass · ` : "") + fmtPts(r.pts) + " poeng") : "";
+        return `<tr><td>${caseLink(p.no, "#" + p.no)}</td><td class="name">${esc(w.name)}</td><td class="muted">${p.lap ? LAP + " " + p.lap + " · " : ""}${esc(p.kind || "")}</td><td>${w.outcome ? itemPill(w) : outcomePill(p.decision)}</td><td class="muted">${esc(eff)}</td></tr>`; }).join("")}
       </tbody></table></div></section>` : "";
     return head + picker + banner + `<div class="bar">${ctrl}<span class="muted small">${m.rows.length} førere · ${n2} i ${esc(d2n)}${nDq ? " · " + nDq + " DSQ" : ""}</span></div>
       <div class="tablewrap"><table class="grid res ${viewMode("res") === "compact" ? "compact" : ""}"><thead><tr>
@@ -647,6 +647,17 @@
     return ` <span class="penpill" title="Lagt inn av arrangør i resultatet">${esc(p.t === "pts" ? "−" + fmtPts(p.v) + " p" : p.t)}</span>`;
   }
 
+  /* ---------------- versjon og release notes (bjella, bare arrangører og stewards) ---------------- */
+  const relSeen = () => { try { return localStorage.getItem("csl-relseen") || ""; } catch (e) { return ""; } };
+  function relBell() {
+    const en = I18N.lang === "en", isNew = relSeen() !== APP_VERSION;
+    const fmt = (d) => new Date(d + "T12:00:00").toLocaleDateString(I18N.locale, { day: "numeric", month: "long", year: "numeric" });
+    const pop = S.relOpen ? `<div class="relpop" role="dialog" aria-label="${en ? "What's new" : "Hva er nytt"}"><div class="relhead"><b>${en ? "What's new" : "Hva er nytt"}</b><span>${en ? "Version" : "Versjon"} ${esc(APP_VERSION)}</span><button class="relx" data-act="relToggle" aria-label="${en ? "Close" : "Lukk"}">×</button></div>
+      <div class="relbody">${RELEASES.map((r) => `<section><h4>${en ? "Version" : "Versjon"} ${esc(r.v)} <span>${esc(fmt(r.date))}</span></h4><ul>${(en ? r.en : r.no).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`).join("")}</div></div>` : "";
+    return `<span class="relwrap" data-notr><button class="bell ${isNew ? "new" : ""}" data-act="relToggle" title="${en ? "What's new" : "Hva er nytt"} · v${esc(APP_VERSION)}" aria-expanded="${!!S.relOpen}" aria-label="${en ? "What's new, version" : "Hva er nytt, versjon"} ${esc(APP_VERSION)}${isNew ? (en ? " (new)" : " (nytt)") : ""}">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg><span class="ver">v${esc(APP_VERSION)}</span></button>${pop}</span>`;
+  }
+
   /* ---------------- protester: hjelpere ---------------- */
   const protestCfg = (L) => CORE.protestDefaults(L && L.protests);
   const protestsOn = (L) => Array.isArray(S.protests) && (protestCfg(L).enabled || S.protests.length > 0);
@@ -656,7 +667,8 @@
   const driverById = (id) => S.drivers.find((d) => d.id === id) || null;
   const driverName = (id, fallback) => { const d = id && driverById(id); return d ? d.name : fallback || ""; };
   const driverNum = (id) => { const d = id && driverById(id); return d && d.num ? d.num : ""; };
-  const decDrivers = (p) => CORE.decisionDrivers(p.decision).map((w) => ({ id: w.id, name: driverName(w.id, w.name) }));
+  /** Førerne som fikk straff eller advarsel i saken, med egen avgjørelse ({outcome, pens}) og dagens navn. */
+  const decDrivers = (p) => CORE.decisionFor(p.decision).map((w) => ({ ...w, name: driverName(w.id, w.name) })).filter((w) => w.outcome === "pen" || w.outcome === "warn");
   const decDriverName = (p) => decDrivers(p).map((w) => w.name).join(", ");
   /** Førerne det protesteres mot: against_driver + against_more (flere førere i samme protest). */
   const accused = (p) => [{ id: p.against_driver, name: driverName(p.against_driver, p.against_name), num: p.against_num || driverNum(p.against_driver) }]
@@ -702,7 +714,38 @@
     return out;
   }
   const OUTCOME = { nfa: "Ingen videre handling", warn: "Advarsel", pen: "Straff", rejected: "Avvist" };
-  function outcomeText(d) { if (!d) return ""; return d.outcome === "pen" ? "Straff · " + decPens(d).map(penLong).join(" og ") : OUTCOME[d.outcome] || ""; }
+  function outcomeText(d) {
+    if (!d) return "";
+    if (d.per) return CORE.decisionFor(d).filter((w) => w.outcome !== "nfa").map((w) => driverName(w.id, w.name) + ": " + itemLong(w)).join(" · ") || OUTCOME.nfa;
+    return d.outcome === "pen" ? "Straff · " + decPens(d).map(penLong).join(" og ") : OUTCOME[d.outcome] || "";
+  }
+  /** Avgjørelsen for én fører (fra decDrivers / CORE.decisionFor). */
+  const itemLong = (w) => (w.outcome === "pen" ? w.pens.map(penLong).join(" og ") : OUTCOME[w.outcome] || "");
+  const itemShort = (w) => (w.outcome === "pen" ? w.pens.map(penShort).join(" ") : OUTCOME[w.outcome] || "");
+  const itemPill = (w) => (w.outcome === "pen" ? w.pens.map((x) => `<span class="penpill">${esc(penShort(x))}</span>`).join(" ") : `<span class="badge ${w.outcome === "nfa" ? "nfa" : ""}">${esc(OUTCOME[w.outcome] || "")}</span>`);
+  /** Førerne i avgjørelsesskjemaet: de det protesteres mot + de som er lagt til. */
+  const decWho = (p, D) => [...new Set(accused(p).map((a) => a.id).filter(Boolean).concat(D.drivers))];
+  /** Ulik avgjørelse per fører er bare mulig ved straff/advarsel og minst to førere. */
+  const perOn = (p, D) => !!D.per && (D.outcome === "pen" || D.outcome === "warn") && decWho(p, D).length > 1;
+  const eachOf = (D, id) => (D.each && D.each[id]) || { o: !D.drivers.length || D.drivers.includes(id) ? (D.outcome === "warn" ? "warn" : "pen") : "nfa", pts: D.pts, ptsV: D.ptsV, time: D.time, timeV: D.timeV, dsq: D.dsq };
+  /** Avgjørelsen per fører slik skjemaet står: [{id, outcome, pens}]. */
+  function formItems(p, D) {
+    if (perOn(p, D)) return decWho(p, D).map((id) => { const e = eachOf(D, id); return { id, outcome: e.o, pens: e.o === "pen" ? formPens(e) : [] }; });
+    if (D.outcome !== "pen" && D.outcome !== "warn") return [];
+    const pens = D.outcome === "pen" ? formPens(D) : [];
+    return D.drivers.map((id) => ({ id, outcome: D.outcome, pens }));
+  }
+  /** Avgjørelsen som lagres (uten regel, begrunnelse osv.). */
+  function formDecision(p, D) {
+    const per = perOn(p, D), items = formItems(p, D), hit = items.filter((w) => w.outcome !== "nfa");
+    const outcome = per ? (hit.some((w) => w.outcome === "pen") ? "pen" : hit.length ? "warn" : "nfa") : D.outcome;
+    const pens = per ? [] : D.outcome === "pen" ? formPens(D) : [];
+    return { outcome, per, items,
+      drivers: items.map((w) => (per ? { id: w.id, name: driverName(w.id, ""), outcome: w.outcome, pens: w.pens } : { id: w.id, name: driverName(w.id, "") })),
+      driver: hit.length ? hit[0].id : null, driverName: hit.map((w) => driverName(w.id, "")).join(", "),
+      pens, pen: pens[0] || null, apply: items.some((w) => w.outcome === "pen") && !!D.apply };
+  }
+  const decSummary = (d) => outcomeText(d) + (!d.per && d.driverName ? " · " + d.driverName : "");
   function outcomePill(d) {
     if (!d) return "";
     if (d.outcome === "pen") return decPens(d).map((x) => `<span class="penpill">${esc(penShort(x))}</span>`).join(" ");
@@ -776,7 +819,7 @@
     const d = p.decision;
     const right = isOpen(p)
       ? `<div><div class="lbl">Status</div>${statusBadge(p)}${p.status === "appealed" && d ? `<div class="small muted dec">Opprinnelig: ${esc(outcomeText(d))}</div>` : ""}</div>`
-      : `<div><div class="lbl">Avgjørelse</div>${statusBadge(p)}${d ? `<div class="dec">${esc(d.outcome === "pen" ? decPens(d).map(penShort).join(" ") + " · " + decDriverName(p) : d.outcome === "warn" ? "Advarsel · " + decDriverName(p) : d.outcome === "nfa" ? "Racinghendelse" : "")}</div>` : ""}</div>`;
+      : `<div><div class="lbl">Avgjørelse</div>${statusBadge(p)}${d ? `<div class="dec">${esc(d.per ? decDrivers(p).map((w) => itemShort(w) + " · " + w.name).join(" / ") : d.outcome === "pen" ? decPens(d).map(penShort).join(" ") + " · " + decDriverName(p) : d.outcome === "warn" ? "Advarsel · " + decDriverName(p) : d.outcome === "nfa" ? "Racinghendelse" : "")}</div>` : ""}</div>`;
     return `<div class="case ${isOpen(p) ? "open" : ""}"><span class="no">Sak #${p.no}</span>
       <div><div class="lbl">Sendt inn av</div><div class="drvn">${nb ? `<span class="n">#${esc(nb)}</span>` : ""}${esc(by)}</div></div>
       <div><div class="lbl">Mot</div>${agHtml(p)}</div>
@@ -881,8 +924,8 @@
     const kindName = { submitted: "Protest sendt inn", response: "Svar / nytt bevis", appeal: "Anke sendt inn", review: "Under behandling", decision: "Avgjørelse publisert", refund: "Protest gitt tilbake", closed: "Saken er lukket", reopened: "Saken er gjenåpnet", note: "Notat", draft: "Utkast til avgjørelse lagret", assess: "Vurdering lagt inn" };
     const decBox = d ? `<div class="decision ${p.status === "appealed" ? "old" : ""}">
         <h3>${p.status === "appealed" ? "Avgjørelse (anket)" : "Stewardenes avgjørelse"}</h3>
-        <div class="out">${esc(outcomeText(d))}</div>
-        <dl class="kv">${d.outcome === "pen" || d.outcome === "warn" ? `<dt>Gjelder</dt><dd>${esc(decDriverName(p))}</dd>` : ""}
+        <div class="out">${d.per ? decDrivers(p).map((w) => `<div class="perline"><span>${esc(w.name)}</span> ${w.outcome === "pen" ? w.pens.map((x) => `<span class="penpill">${esc(penLong(x))}</span>`).join(" ") : `<span class="badge">${esc(OUTCOME[w.outcome])}</span>`}</div>`).join("") : esc(outcomeText(d))}</div>
+        <dl class="kv">${!d.per && (d.outcome === "pen" || d.outcome === "warn") ? `<dt>Gjelder</dt><dd>${esc(decDriverName(p))}</dd>` : ""}
           ${d.rule ? `<dt>Regel</dt><dd>${esc(d.rule)}</dd>` : ""}
           ${d.outcome === "pen" ? `<dt>Lagt inn i resultat</dt><dd>${d.apply ? (isDone(p) ? `Ja, R${p.round} ${esc(raceLabel(L, p.race))} – resultater og standings er oppdatert` : "Nei, ikke mens saken er åpen") : "Nei"}</dd>` : ""}
           <dt>Utfall for innsender</dt><dd>${d.outcome === "pen" || d.outcome === "warn" ? "Protesten førte fram" : d.outcome === "rejected" ? "Protesten ble avvist" : "Protesten førte ikke fram"}${d.refund ? " (protesten gis tilbake)" : ""}</dd></dl>
@@ -937,8 +980,9 @@
     const base = pensByRid();
     Object.keys(base).forEach((k) => (base[k] = base[k].filter((x) => x.case !== p.no)));
     const next = JSON.parse(JSON.stringify(base));
-    const keys = D.drivers.map((id) => CORE.norm(driverName(id, ""))).filter(Boolean);
-    if (D.outcome === "pen" && D.apply) keys.forEach((key) => formPens(D).forEach((x) => (next[res.id] = next[res.id] || []).push({ key, t: x.t, v: x.v, case: p.no })));
+    const items = formItems(p, D).map((w) => ({ ...w, key: CORE.norm(driverName(w.id, "")) })).filter((w) => w.key);
+    const keys = items.map((w) => w.key);
+    if (D.apply) items.forEach((w) => w.outcome === "pen" && w.pens.forEach((x) => (next[res.id] = next[res.id] || []).push({ key: w.key, t: x.t, v: x.v, case: p.no })));
     const dm = driverMap();
     const a = CORE.computeRace(res, L, dm, base[res.id]), b = CORE.computeRace(res, L, dm, next[res.id]);
     const sa = CORE.computeStandings(L, S.results, S.drivers, "all", base), sb2 = CORE.computeStandings(L, S.results, S.drivers, "all", next);
@@ -1022,7 +1066,10 @@
       const d = p.decision || {};
       const ps = decPens(d), f = (t) => ps.find((x) => x.t === t);
       const had = CORE.decisionDrivers(d).map((w) => w.id).filter(Boolean);
-      S.dec = { id: p.id, outcome: d.outcome || "pen", drivers: had.length ? had : accused(p).length === 1 && p.against_driver ? [p.against_driver] : [],
+      const each = {};
+      if (d.per) CORE.decisionFor(d).forEach((w) => { if (!w.id) return; const g = (t) => w.pens.find((x) => x.t === t);
+        each[w.id] = { o: w.outcome, pts: w.pens.length ? !!g("pts") : true, ptsV: g("pts") ? g("pts").v : 5, time: !!g("time"), timeV: g("time") ? g("time").v : 5, dsq: !!g("DSQ") }; });
+      S.dec = { id: p.id, per: !!d.per, each, outcome: d.per && d.outcome === "nfa" ? "pen" : d.outcome || "pen", drivers: had.length ? had : accused(p).length === 1 && p.against_driver ? [p.against_driver] : [],
         pts: ps.length ? !!f("pts") : true, ptsV: f("pts") ? f("pts").v : 5, time: !!f("time"), timeV: f("time") ? f("time").v : 5, dsq: !!f("DSQ"),
         ...ruleInit(L, d.rule), reason: d.reason || "", apply: d.apply !== false, refund: d.refund != null ? d.refund : true };
     }
@@ -1037,6 +1084,18 @@
     const addSel = `<select data-chg="dec.add" aria-label="Legg til fører"><option value="">+ Legg til annen fører fra løpet…</option>${others.map((d) => `<option value="${esc(d.id)}">${d.num ? "#" + esc(d.num) + " " : ""}${esc(d.name)}</option>`).join("")}</select>`;
     const target = p.status === "appealed" ? driverName(p.appeal_by, "den som anket") : by;
     const who = D.outcome === "pen" || D.outcome === "warn";
+    const per = perOn(p, D), anyPen = formItems(p, D).some((w) => w.outcome === "pen");
+    const card = (id) => {
+      const e = eachOf(D, id);
+      const ob = (v, label) => `<button type="button" class="${e.o === v ? "on" : ""}" data-act="decEach" data-id="${esc(id)}" data-f="o" data-v="${v}">${label}</button>`;
+      const pb = (f, label) => `<button type="button" class="${e[f] ? "on" : ""}" data-act="decEach" data-id="${esc(id)}" data-f="${f}" aria-pressed="${e[f] ? "true" : "false"}">${e[f] ? "✓ " : ""}${label}</button>`;
+      return `<div class="drvcard"><div class="nm"><b>${driverNum(id) ? "#" + esc(driverNum(id)) + " " : ""}${esc(driverName(id, ""))}</b>${accIds.includes(id) ? "" : ` <span class="muted small">(ikke med i protesten)</span>`}
+        <div class="seg radio sm">${ob("nfa", "Ingen reaksjon")}${ob("warn", "Advarsel")}${ob("pen", "Straff")}</div></div>
+        ${e.o === "pen" ? `<div class="seg radio sm">${pb("pts", "Poengtrekk")}${pb("time", "Tidsstraff")}${pb("dsq", "DSQ fra løpet")}</div>
+          ${(e.pts || e.time) && !e.dsq ? `<div class="line">${e.pts ? `<label><span>Poeng</span> <input type="number" min="0" step="1" class="num" value="${esc(e.ptsV)}" data-chg="decEach.ptsV" data-id="${esc(id)}" aria-label="Poeng som trekkes" /></label>` : ""}${e.time ? `<label><span>Sekunder</span> <input type="number" min="0" step="1" class="num" value="${esc(e.timeV)}" data-chg="decEach.timeV" data-id="${esc(id)}" aria-label="Sekunder lagt til løpstiden" /></label>` : ""}</div>` : ""}
+          ${!formPens(e).length ? `<p class="error">Velg minst én straff med et tall over 0.</p>` : ""}`
+        : `<p class="muted small">${e.o === "warn" ? "Advarsel, ingen endring i resultatet." : "Ingen reaksjon for denne føreren."}</p>`}</div>`;
+    };
     return `<section class="panel" style="max-width:780px">
       <p class="small"><button class="linkbtn" data-act="openCase" data-no="${p.no}">← Tilbake til sak #${p.no}</button></p>
       <h2>${p.status === "appealed" ? "Behandle anke i" : "Avgjør"} sak #${p.no}</h2>
@@ -1045,8 +1104,10 @@
       ${assessments(p).length ? assessList(p) : `<p class="callout">Ingen stewards har lagt inn vurdering ennå. Bruk «Behandle saken» først hvis flere skal uttale seg.</p>`}
       <form data-form="decide">
       <div class="fld"><span>Utfall</span><div class="seg radio">${radio("outcome", "nfa", "Ingen videre handling")}${radio("outcome", "warn", "Advarsel")}${radio("outcome", "pen", "Straff")}${radio("outcome", "rejected", "Avvist (ugyldig protest)")}</div></div>
-      ${who ? `<div class="fld"><span>Hvem får ${D.outcome === "pen" ? "straffen" : "advarselen"}${whoIds.length > 1 ? " (kryss av, lik avgjørelse for alle som krysses av)" : ""}</span><div class="wholist">${whoList}</div>${addSel}</div>` : ""}
-      ${D.outcome === "pen" ? `<div class="fld"><span>Straff (velg én eller flere)</span><div class="seg radio">${penBtn("pts", "Poengtrekk")}${penBtn("time", "Tidsstraff")}${penBtn("dsq", "DSQ fra løpet")}</div></div>
+      ${who ? `<div class="fld"><span>${per ? "Avgjørelse per fører" : `Hvem får ${D.outcome === "pen" ? "straffen" : "advarselen"}${whoIds.length > 1 ? " (kryss av, lik avgjørelse for alle som krysses av)" : ""}`}</span>
+        ${whoIds.length > 1 ? `<label class="chk pertoggle"><input type="checkbox" data-chg="dec.per" ${per ? "checked" : ""} /> Ulik avgjørelse per fører</label>` : ""}
+        ${per ? whoIds.map(card).join("") : `<div class="wholist">${whoList}</div>`}${addSel}</div>` : ""}
+      ${D.outcome === "pen" && !per ? `<div class="fld"><span>Straff (velg én eller flere)</span><div class="seg radio">${penBtn("pts", "Poengtrekk")}${penBtn("time", "Tidsstraff")}${penBtn("dsq", "DSQ fra løpet")}</div></div>
         ${D.pts && !D.dsq ? `<label class="fld inline"><span>Poeng som trekkes</span><input type="number" min="0" step="1" class="num" value="${esc(D.ptsV)}" data-chg="dec.ptsV" /></label>` : ""}
         ${D.time && !D.dsq ? `<label class="fld inline"><span>Sekunder lagt til løpstiden</span><input type="number" min="0" step="1" class="num" value="${esc(D.timeV)}" data-chg="dec.timeV" /></label>` : ""}
         ${D.dsq ? `<p class="muted small">DSQ gir 0 poeng i løpet, så poengtrekk og tidsstraff kan ikke kombineres med den.</p>` : ""}
@@ -1055,7 +1116,7 @@
       ${D.ruleSel === CORE.RULE_OTHER ? `<label class="fld"><span>Hvilken regel?</span><input value="${esc(D.ruleOther)}" data-chg="dec.ruleOther" maxlength="200" placeholder="Beskriv regelen eller punktet i regelheftet" required /></label>` : ""}
       <label class="fld"><span>Begrunnelse (vises offentlig)</span><textarea data-chg="dec.reason" maxlength="4000" style="font-family:var(--body);font-size:15px;min-height:80px">${esc(D.reason)}</textarea></label>
       <label class="fld"><span>Internt notat (bare stewards, publiseres ikke)</span><textarea data-chg="dec.note" maxlength="2000" style="font-family:var(--body);font-size:15px;min-height:60px" placeholder="Til de andre stewardene, f.eks. hva som gjenstår før saken kan publiseres">${esc(D.note || "")}</textarea></label>
-      ${D.outcome === "pen" ? `<div class="applybox"><label class="chk"><input type="checkbox" data-chg="dec.apply" ${D.apply ? "checked" : ""} /> Legg straffen inn i resultatet for R${p.round} ${esc(raceLabel(L, p.race))}</label>
+      ${anyPen ? `<div class="applybox"><label class="chk"><input type="checkbox" data-chg="dec.apply" ${D.apply ? "checked" : ""} /> Legg straffen inn i resultatet for R${p.round} ${esc(raceLabel(L, p.race))}</label>
         ${D.apply ? `<div class="effect"><div class="lbl">Forhåndsvisning av effekten</div>${decisionPreview(L, p, D)}</div>` : ""}
         <span class="muted small">Resultatlisten og standings oppdateres når avgjørelsen publiseres, og straffen vises med lenke til saken.</span></div>` : ""}
       ${p.status !== "appealed" && !p.by_driver ? "" : `<label class="chk"><input type="checkbox" data-chg="dec.refund" ${D.refund ? "checked" : ""} /> ${p.status === "appealed" ? "Anken førte fram" : "Protesten førte fram"} – gi protesten tilbake til ${esc(target)}</label>`}
@@ -1472,6 +1533,7 @@
   const ACT = {
     lang: (b) => I18N.set(b.dataset.v),
     home: () => { S.login = false; S.newLeague = false; S.confirm = null; S.tab = "standings"; render(); window.scrollTo(0, 0); },
+    relToggle: () => { S.relOpen = !S.relOpen; if (S.relOpen) { try { localStorage.setItem("csl-relseen", APP_VERSION); } catch (e) {} } render(); },
     login: () => { S.login = true; S.loginMode = "in"; S.loginSent = ""; render(); },
     closeLogin: () => { S.login = false; S.changePw = false; render(); },
     changePw: () => { S.login = true; S.loginMode = "newpw"; S.changePw = true; render(); },
@@ -1532,9 +1594,7 @@
     assessCancel: () => { S.assess = null; render(); },
     decDraft: async () => {
       const L = league(), D = S.dec, p = (S.protests || []).find((x) => x.id === (D && D.id)); if (!p || !D) return;
-      const who = D.outcome === "pen" || D.outcome === "warn";
-      const pens = D.outcome === "pen" ? formPens(D) : [];
-      const sum = outcomeText({ outcome: D.outcome, pens, pen: pens[0] || null }) + (who && D.drivers.length ? " · " + D.drivers.map((id) => driverName(id, "")).join(", ") : "") + (ruleText(D) ? " · " + ruleText(D) : "");
+      const sum = decSummary(formDecision(p, D)) + (ruleText(D) ? " · " + ruleText(D) : "");
       const d = { ...D }; delete d.id;
       S.busy = "draft"; render();
       const ok = await write(async () => {
@@ -1551,6 +1611,14 @@
       const f = b.dataset.v; D[f] = !D[f];
       if (f === "dsq" && D.dsq) { D.pts = false; D.time = false; }
       if (f !== "dsq" && D[f]) D.dsq = false;
+      render();
+    },
+    decEach: (b) => {
+      const D = S.dec; if (!D) return;
+      const id = b.dataset.id, k = b.dataset.f, e = { ...eachOf(D, id) };
+      if (k === "o") e.o = b.dataset.v;
+      else { e[k] = !e[k]; if (k === "dsq" && e.dsq) { e.pts = false; e.time = false; } if (k !== "dsq" && e[k]) e.dsq = false; }
+      D.each = { ...(D.each || {}), [id]: e };
       render();
     },
     decSet: (b) => {
@@ -1717,21 +1785,20 @@
       const L = league(), D = S.dec, p = (S.protests || []).find((x) => x.id === (D && D.id)); if (!p || !D) return;
       const cfg = protestCfg(L);
       const who = D.outcome === "pen" || D.outcome === "warn";
-      if (who && !D.drivers.length) return toast("Kryss av hvem avgjørelsen gjelder.", "err");
-      const pens = D.outcome === "pen" ? formPens(D) : [];
-      if (D.outcome === "pen" && !pens.length) return toast("Velg minst én straff med et tall over 0.", "err");
+      const fd = formDecision(p, D);
+      if (who && !fd.items.length) return toast("Kryss av hvem avgjørelsen gjelder.", "err");
+      if (fd.per && fd.outcome === "nfa") return toast("Velg advarsel eller straff for minst én fører, eller velg «Ingen videre handling».", "err");
+      if (fd.items.some((w) => w.outcome === "pen" && !w.pens.length) || (!fd.per && D.outcome === "pen" && !fd.pens.length)) return toast("Velg minst én straff med et tall over 0.", "err");
       if (who && !D.ruleSel) return toast("Velg hvilken regel som er brutt.", "err");
       if (D.ruleSel === CORE.RULE_OTHER && !(D.ruleOther || "").trim()) return toast("Skriv hvilken regel det gjelder under «99 Annet».", "err");
       const appealed = p.status === "appealed";
       const decision = {
-        outcome: D.outcome, drivers: who ? D.drivers.map((id) => ({ id, name: driverName(id, "") })) : [],
-        driver: who ? D.drivers[0] : null, driverName: who ? D.drivers.map((id) => driverName(id, "")).join(", ") : "",
-        pens: D.outcome === "pen" ? pens : [], pen: pens[0] || null,
-        apply: D.outcome === "pen" && !!D.apply, rule: ruleText(D), reason: (D.reason || "").trim(), refund: !!D.refund,
+        outcome: fd.outcome, ...(fd.per ? { per: true } : {}), drivers: fd.drivers, driver: fd.driver, driverName: fd.driverName,
+        pens: fd.pens, pen: fd.pen, apply: fd.apply, rule: ruleText(D), reason: (D.reason || "").trim(), refund: !!D.refund,
         at: new Date().toISOString(), prev: appealed ? p.decision : null,
       };
       const evs = [{ protest_id: p.id, league_id: L.id, kind: "decision", author: "Stewards", round: p.round,
-        text: outcomeText(decision) + (who ? " · " + decision.driverName : "") + (decision.reason ? "\n" + decision.reason : "") }];
+        text: decSummary(decision) + (decision.reason ? "\n" + decision.reason : "") }];
       if (decision.refund) {
         const target = appealed ? p.appeal_by : p.by_driver;
         const mine = S.pevents.filter((e) => e.protest_id === p.id && e.by_driver === target);
@@ -1826,6 +1893,13 @@
     if (c === "staffName") { const ok = await write(() => DATA.setStaffName(t.dataset.tbl, t.dataset.email, t.value), "Navnet er lagret."); if (ok) { S.staff = null; if (S.canSteward) S.staff = await DATA.staffNames().catch(() => new Map()); } return; }
     if (c === "dec.who" && S.dec) { const id = t.dataset.id; S.dec.drivers = S.dec.drivers.filter((x) => x !== id).concat(t.checked ? [id] : []); render(); return; }
     if (c === "dec.add" && S.dec) { if (t.value && !S.dec.drivers.includes(t.value)) S.dec.drivers.push(t.value); render(); return; }
+    if (c === "dec.per" && S.dec) {
+      const D = S.dec, p = (S.protests || []).find((x) => x.id === D.id);
+      D.per = t.checked;
+      if (D.per && p) { const each = { ...(D.each || {}) }; decWho(p, D).forEach((id) => { if (!each[id]) each[id] = eachOf({ ...D, each: null }, id); }); D.each = each; }
+      render(); return;
+    }
+    if (c.startsWith("decEach.") && S.dec) { const id = t.dataset.id; S.dec.each = { ...(S.dec.each || {}), [id]: { ...eachOf(S.dec, id), [c.slice(8)]: t.value } }; render(); return; }
     if (c.startsWith("dec.") && S.dec) {
       const k = c.slice(4); S.dec[k] = t.type === "checkbox" ? t.checked : t.value;
       if (["driver", "ptsV", "timeV", "apply", "ruleSel"].includes(k)) render();

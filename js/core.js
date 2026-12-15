@@ -477,17 +477,26 @@ const CORE = (() => {
     return list.filter((x) => x && ["pts", "time", "DSQ"].includes(x.t));
   }
 
+  /** Avgjørelsen per fører: [{id, name, outcome, pens}]. Med d.per har hver fører egen avgjørelse
+      (drivers[i].outcome og .pens), ellers gjelder d.outcome og straffene for alle. */
+  function decisionFor(d) {
+    if (!d) return [];
+    if (d.per) return decisionDrivers(d).map((w) => ({ id: w.id || null, name: w.name || "", outcome: w.outcome || "nfa",
+      pens: w.outcome === "pen" ? (Array.isArray(w.pens) ? w.pens : []).filter((x) => x && ["pts", "time", "DSQ"].includes(x.t)) : [] }));
+    const pens = d.outcome === "pen" ? decisionPens(d) : [];
+    return decisionDrivers(d).map((w) => ({ id: w.id || null, name: w.name || "", outcome: d.outcome, pens }));
+  }
+
   function protestPens(protests, driverName) {
     const out = {};
     (protests || []).forEach((p) => {
       const d = p.decision;
       if (!d || d.outcome !== "pen" || !d.apply || !["decided", "closed"].includes(p.status)) return;
-      const pens = decisionPens(d);
-      if (!pens.length) return;
       const rid = "r" + p.round + "-" + p.race;
-      decisionDrivers(d).forEach((w) => {
+      decisionFor(d).forEach((w) => {
+        if (w.outcome !== "pen") return;
         const name = (driverName && driverName(w.id)) || w.name;
-        if (name) pens.forEach((x) => (out[rid] = out[rid] || []).push({ key: norm(name), t: x.t, v: +x.v || 0, case: p.no }));
+        if (name) w.pens.forEach((x) => (out[rid] = out[rid] || []).push({ key: norm(name), t: x.t, v: +x.v || 0, case: p.no }));
       });
     });
     return out;
@@ -506,6 +515,6 @@ const CORE = (() => {
   }
 
   return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, carBonusStatus, carBonusOf, clubKey, clubsFrom, raceKeys,
-           cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, decisionDrivers, protestPens, protestDeadline };
+           cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, decisionDrivers, decisionFor, protestPens, protestDeadline };
 })();
 if (typeof module !== "undefined") module.exports = CORE;

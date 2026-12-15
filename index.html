@@ -309,6 +309,25 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 .newacc{background:var(--warn-soft);border-radius:8px;padding:10px 12px;margin:0 0 12px}.newacc p{margin:0 0 6px}.newacc code{font-size:15px;font-weight:700;user-select:all}
 .pwrow{display:flex;gap:8px}.pwrow input{flex:1;font-family:ui-monospace,Menlo,Consolas,monospace}
 .langsw{display:inline-flex;border:1px solid #39404d;border-radius:6px;overflow:hidden}.langsw button{background:transparent;color:#aab2c0;border:0;padding:4px 8px;font-family:inherit;font-weight:600;font-size:12px;line-height:1.2;cursor:pointer}.langsw button.on{background:#39404d;color:#fff}.langsw button:hover{color:#fff}
+.pertoggle{background:var(--d2-soft);border-radius:var(--r);padding:8px 10px;margin:4px 0 8px;font-weight:600}
+.drvcard{border:1px solid var(--line);border-radius:var(--r);background:var(--surface2);padding:10px 12px;margin:0 0 8px}
+.drvcard .nm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.drvcard .seg.sm button{padding:4px 9px;font-size:13px}
+.drvcard .line{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:14px}.drvcard .line label{display:flex;gap:6px;align-items:center}
+.drvcard .line input{width:70px}.drvcard p{margin:6px 0 0}
+.decision .out .perline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font:600 16px var(--body);color:var(--ink);margin:4px 0}
+.relwrap{position:relative;display:inline-flex}
+.bell{position:relative;display:inline-flex;align-items:center;gap:4px;background:transparent;border:1px solid #39404d;border-radius:6px;color:#aab2c0;padding:3px 7px;cursor:pointer;font:600 12px var(--body)}
+.bell:hover,.bell[aria-expanded="true"]{color:#fff}
+.bell.new::after{content:"";position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid #141820}
+.relpop{position:absolute;right:0;top:calc(100% + 8px);width:min(380px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.28);z-index:20;text-align:left}
+@media (max-width:700px){.relpop{position:fixed;left:12px;right:12px;top:64px;width:auto}}
+.relhead{display:flex;align-items:baseline;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
+.relhead b{font:700 18px var(--display)}.relhead span{color:var(--muted);font-size:13px;flex:1}
+.relx{background:none;border:0;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:0 2px}
+.relbody{padding:4px 14px 12px}.relbody section{padding:8px 0;border-bottom:1px solid var(--line)}.relbody section:last-child{border-bottom:0}
+.relbody h4{margin:4px 0 4px;font:700 15px var(--display);letter-spacing:.03em}.relbody h4 span{color:var(--muted);font:500 13px var(--body);margin-left:6px}
+.relbody ul{margin:0;padding-left:18px;font-size:14px}.relbody li{margin:4px 0}
 #account .who.linkbtn{text-decoration:none}#account .who.linkbtn:hover{color:#fff;text-decoration:underline}
 .pform{max-width:760px}
 .pform select,.pform input,.pform textarea{font-size:16px;padding:10px 12px}
@@ -332,12 +351,13 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 <main class="wrap" id="view"></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=2026-12-14f"></script>
+<script src="js/config.js?v=2026-12-15a"></script>
 <script>const CSL_LOGO = "assets/csl-logo.jpg"; document.getElementById("brandLogo").src = CSL_LOGO;</script>
-<script src="js/i18n.js?v=2026-12-14f"></script>
-<script src="js/core.js?v=2026-12-14f"></script>
-<script src="js/export.js?v=2026-12-14f"></script>
-<script src="js/data.js?v=2026-12-14f"></script>
-<script src="js/app.js?v=2026-12-14f"></script>
+<script src="js/release.js?v=2026-12-15a"></script>
+<script src="js/i18n.js?v=2026-12-15a"></script>
+<script src="js/core.js?v=2026-12-15a"></script>
+<script src="js/export.js?v=2026-12-15a"></script>
+<script src="js/data.js?v=2026-12-15a"></script>
+<script src="js/app.js?v=2026-12-15a"></script>
 </body>
 </html>
