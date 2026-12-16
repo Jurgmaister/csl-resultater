@@ -108,5 +108,10 @@ logo til venstre, gull/sølv/bronse for 1./2./3. plass i hvert løp. Selve netts
 
 ## Åpent
 
-- Supabase setter gratisprosjekter på pause etter 7 dager uten databaseaktivitet. En planlagt
-  GitHub Actions-jobb som gjør et lite oppslag hver andre dag er foreslått, men ikke lagt inn ennå.
+- Ingen åpne punkter.
+
+## Drift
+
+- Supabase setter gratisprosjekter på pause etter 7 dager uten databaseaktivitet. `.github/workflows/supabase-keepalive.yml`
+  gjør et lite oppslag i `leagues` hver andre dag (kan også kjøres manuelt under Actions). GitHub slår av planlagte
+  jobber i repoer uten commits på 60 dager; da må jobben slås på igjen under Actions.
