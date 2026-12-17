@@ -181,7 +181,9 @@ const DATA = (() => {
     err(error); return new Set(data || []);
   }
 
+  /** Sletter alle førerne i en liga (resultatene beholdes). */
+  async function deleteAllDrivers(lid) { const { error } = await sb.from("drivers").delete().eq("league_id", lid); err(error); onWrite("drivers"); }
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
-  return { init, db, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
+  return { init, db, deleteAllDrivers, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
            loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, setStaffName, staffNames, sendReset, setPassword, createAccount, accounts };
 })();

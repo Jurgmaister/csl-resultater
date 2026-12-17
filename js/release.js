@@ -3,6 +3,11 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.2", date: "2026-12-17",
+    no: ["Førere: arrangører kan slette alle førerne i ligaen på én gang (f.eks. etter feil import). Må bekreftes, og resultatene beholdes."],
+    en: ["Drivers: organisers can delete all drivers in the league at once (e.g. after a wrong import). Needs confirming, and results are kept."],
+  },
+  {
     v: "1.1", date: "2026-12-15",
     no: [
       "Protester mot flere førere: stewards kan krysse av for «Ulik avgjørelse per fører» og gi hver fører sin egen reaksjon (ingen, advarsel eller straff med egne tall). Regel og begrunnelse er felles for saken.",

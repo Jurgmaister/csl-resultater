@@ -204,7 +204,8 @@ const I18N = (() => {
     "{} førere · {} i {}. Nye førere legges til automatisk ved import.": "{} drivers · {} in {}. New drivers are added automatically on import.",
     "{} førere · {} i {}{}": "{} drivers · {} in {}{}", "Søk etter fører": "Search for driver", "Legg til fører": "Add driver", "Navn": "Name", "navn": "name",
     "Navn, slik det står i iRacing": "Name, as it appears in iRacing", "Bilnummer": "Car number", "Løp:": "Races:",
-    "Føreren er lagt til.": "The driver has been added.", "Føreren er slettet.": "The driver has been deleted.", "Føreren finnes allerede.": "The driver already exists.",
+    "Føreren er lagt til.": "The driver has been added.", "Føreren er slettet.": "The driver has been deleted.", "Alle førerne er slettet.": "All drivers have been deleted.", "Slett alle førere": "Delete all drivers", "Slett alle": "Delete all",
+    "Slette alle {} førerne i denne ligaen? Resultatene beholdes.": "Delete all {} drivers in this league? Results are kept.", "Føreren finnes allerede.": "The driver already exists.",
     "Slett {}": "Delete {}",
 
     // ---- oppsett liga

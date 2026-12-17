@@ -1257,7 +1257,11 @@
   async function saveClubs(L, rows) {
     const add = CORE.clubsFrom(rows), cur = L.clubs || {};
     const changed = Object.keys(add).filter((k) => cur[k] !== add[k]);
-    if (changed.length) { const clubs = { ...cur, ...add }; await S.db.doc("leagues/" + L.id).update({ clubs }); L.clubs = clubs; }
+    const upd = {};
+    if (changed.length) upd.clubs = { ...cur, ...add };
+    const irating = CORE.iratingFrom(rows, L.irating);
+    if (JSON.stringify(irating) !== JSON.stringify(L.irating || {})) upd.irating = irating;
+    if (Object.keys(upd).length) { await S.db.doc("leagues/" + L.id).update(upd); Object.assign(L, upd); }
     return changed.length;
   }
   async function saveClubsOnly() {
@@ -1317,20 +1321,28 @@
     const d2n = (L.d2 && L.d2.name) || "Division 2";
     const n2 = S.drivers.filter((d) => d.div === 2).length;
     const clubOf = (d) => (L.clubs || {})[CORE.clubKey(d.cust, d.name)] || "";
+    // iRating (fra JSON-importer) vises bare for innloggede
+    const irOn = !!S.session, irMap = L.irating || {};
+    const irByName = {}; Object.values(irMap).forEach((x) => { if (x && x.n && (!irByName[x.n] || (x.at || "") >= (irByName[x.n].at || ""))) irByName[x.n] = x; });
+    const irOf = (d) => { const x = irMap[CORE.clubKey(d.cust, d.name)] || irByName[CORE.norm(d.name)]; return x && x.v ? x.v : ""; };
+    const irTd = (d) => irOn ? `<td class="num">${irOf(d)}</td>` : "";
     const rows = list.map((d) => {
       const conf = S.confirm === "delDrv:" + d.id;
       return S.canWrite ? `<tr><td><input class="in num" value="${esc(d.num || "")}" data-chg="drv" data-f="num" data-id="${d.id}" aria-label="Bilnummer" /></td>
         <td><input class="in" value="${esc(d.name)}" data-chg="drv" data-f="name" data-id="${d.id}" aria-label="Navn" /></td>
         <td><select data-chg="drv" data-f="div" data-id="${d.id}" aria-label="Divisjon"><option value="1" ${d.div !== 2 ? "selected" : ""}>Div 1</option><option value="2" ${d.div === 2 ? "selected" : ""}>Div 2</option></select></td>
-        <td class="num">${counts[CORE.norm(d.name)] || 0}</td>
+        ${irTd(d)}<td class="num">${counts[CORE.norm(d.name)] || 0}</td>
         <td class="act">${conf ? `<button class="btn sm danger" data-act="delDrv" data-id="${d.id}">Slett</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button>` : `<button class="btn sm ghost" data-act="askDelDrv" data-id="${d.id}" aria-label="Slett ${esc(d.name)}">Slett</button>`}</td></tr>`
-        : `<tr><td class="num">${esc(d.num || "")}</td><td class="name">${esc(d.name)}</td><td><span class="div d${d.div || 1}">${d.div || 1}</span></td><td class="num">${counts[CORE.norm(d.name)] || 0}</td><td></td></tr>`;
+        : `<tr><td class="num">${esc(d.num || "")}</td><td class="name">${esc(d.name)}</td><td><span class="div d${d.div || 1}">${d.div || 1}</span></td>${irTd(d)}<td class="num">${counts[CORE.norm(d.name)] || 0}</td><td></td></tr>`;
     }).join("");
     return `<div class="viewhead"><div><h2>Førere</h2><p class="muted">${S.drivers.length} førere · ${n2} i ${esc(d2n)}. Nye førere legges til automatisk ved import.</p></div>
       <div class="tools"><input type="search" id="q" placeholder="Søk etter fører" value="${esc(S.q)}" data-inp="q" aria-label="Søk" /></div></div>
       ${S.canWrite ? `<form class="addrow" data-form="addDrv"><input id="adNum" placeholder="#" class="num" aria-label="Bilnummer" /><input id="adName" placeholder="Navn, slik det står i iRacing" required aria-label="Navn" />
         <select id="adDiv" aria-label="Divisjon"><option value="1">Div 1</option><option value="2">Div 2</option></select><button class="btn" type="submit">Legg til fører</button></form>` : ""}
-      ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th>Divisjon</th><th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      ${S.canWrite && S.drivers.length ? `<div class="delall">${S.confirm === "delAllDrv"
+        ? `<span>Slette alle ${S.drivers.length} førerne i denne ligaen? Resultatene beholdes.</span><button class="btn sm danger" data-act="delAllDrv">Slett alle</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button>`
+        : `<button class="btn sm ghost" data-act="askDelAllDrv">Slett alle førere</button>`}</div>` : ""}
+      ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th>Divisjon</th>${irOn ? `<th class="num">iRating</th>` : ""}<th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty"><h3>Ingen førere ennå</h3><p class="muted">Importer et løp, så legges førerne inn her automatisk.</p></div>`}`;
   }
 
@@ -1560,6 +1572,8 @@
     askDelRes: () => { S.confirm = "delRes:" + S.sel; render(); },
     delRes: async () => { const L = league(); S.confirm = null; await write(() => S.db.doc("leagues/" + L.id + "/results/" + S.sel).delete(), "Resultatet er slettet."); render(); },
     askDelDrv: (b) => { S.confirm = "delDrv:" + b.dataset.id; render(); },
+    askDelAllDrv: () => { S.confirm = "delAllDrv"; render(); },
+    delAllDrv: async () => { const L = league(); S.confirm = null; await write(() => DATA.deleteAllDrivers(L.id), "Alle førerne er slettet."); },
     delDrv: async (b) => { const L = league(); S.confirm = null; await write(() => S.db.doc("leagues/" + L.id + "/drivers/" + b.dataset.id).delete(), "Føreren er slettet."); },
     askDelLeague: () => { S.confirm = "delLeague"; render(); },
     delLeague: async () => {
