@@ -33,6 +33,7 @@ siste først når noen eksporterer.
 | `supabase/flere-forere.sql` | Protest mot flere førere: kolonnen `protests.against_more` og nye `file_protest`/`protest_reply` (samme innhold som i `schema.sql`) |
 | `supabase/navn.sql` | Navn på arrangører/stewards (`admins.name`, `stewards.name`) og `staff_names()` (bruker-ID → navn, bare for stewards) (samme innhold som nederst i `schema.sql`) |
 | `supabase/skjult-liga.sql` | Skjult liga (`leagues.config.hidden`): bare arrangører kan lese (stewards også når `config.test`, «Testmiljø for stewards») ligaen og førere, resultater og protester i den (samme innhold som nederst i `schema.sql`) |
+| `supabase/discord.sql` | Discord-varsel ved ny protest og anke: `discord_hooks` (webhook per liga), `discord_ids` (Discord-ID per førernavn, felles for alle ligaer), utløsere på `protests`/`protest_events` som poster med `pg_net`, `discord_test()`/`discord_result()` (samme innhold som nederst i `schema.sql`) |
 
 Lenke per liga: `?liga=<lenkenavn>&side=schedule|standings|resultater|protester|forere&sak=<nr>` (`#protest` åpner skjemaet). Lenkenavn = `leagues.config.slug`, ellers laget av navnet (`slugify`); adresselinjen holdes i takt med liga/fane/sak (`syncUrl`). Lenkene vises under Oppsett liga.
 
@@ -61,6 +62,7 @@ Avgjørelsen er lik for alle, men stewards krysser av hvem den gjelder: `decisio
 `outcome` («pen»/«warn»/«nfa») og `pens` i `decision.drivers`, og `decision.outcome` er den strengeste; les alltid per fører med `CORE.decisionFor`. Innloggede arrangører og stewards kan sende inn som «Race Control»
 (`by_driver` null, `by_name` = navnet), skrevet rett i tabellen med `DATA.stewardProtest`, uten kvote og frist.
 «Behandle saken»: hver steward legger inn sin vurdering som privat hendelse `kind: "assess"` (`text` = JSON `{sum, sug, pen, comment}`); siste per steward siden siste avgjørelse/gjenåpning/anke vises i saken og i «Avgjør sak». Utkast til avgjørelse: «Lagre utkast» skriver en privat hendelse `kind: "draft"` med `text` = JSON `{sum, d}` (hele skjemaet, også internt notat); siste utkast etter siste avgjørelse/gjenåpning/anke fylles inn i skjemaet. Ingen frist for å publisere. Navn: utad står det «Stewards»; internt viser sakshistorikken «Steward · Navn» ut fra `protest_events.user_id` og `staff_names()`.
+Discord-varsler: webhook-adressen er hemmelig og ligger bare i `discord_hooks` (kun arrangører), aldri i `leagues.config` (alle kan lese den) eller i koden. Slås på under Oppsett liga. Meldingen lages i SQL (`discord_protest`); svarfrist og hvem som skal svare må følge `CORE.responseStatus`. Feil i varselet stopper aldri protesten. Skjulte ligaer varsler ikke.
 Endringer i skjemaet må kjøres manuelt i Supabase SQL Editor og legges inn i `supabase/schema.sql`.
 Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, i koden.
 

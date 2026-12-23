@@ -181,9 +181,42 @@ const DATA = (() => {
     err(error); return new Set(data || []);
   }
 
+  /* ---- Discord-varsler (bare arrangører, supabase/discord.sql) ---- */
+  /** Webhook-adressen til ligaen, "" uten webhook, null hvis tabellen ikke finnes i databasen ennå. */
+  async function discordHook(lid) {
+    const { data, error } = await sb.from("discord_hooks").select("url").eq("league_id", lid);
+    if (missing(error)) return null;
+    err(error); return (data && data[0] && data[0].url) || "";
+  }
+  async function setDiscordHook(lid, url) {
+    const { error } = url ? await sb.from("discord_hooks").upsert({ league_id: lid, url, updated_at: new Date().toISOString() })
+      : await sb.from("discord_hooks").delete().eq("league_id", lid);
+    err(error);
+  }
+  /** Sender testmelding og venter på svaret fra Discord. Gir HTTP-status (204 = levert, 0 = ingen kontakt), null uten svar. */
+  async function testDiscord(lid) {
+    const { data: id, error } = await sb.rpc("discord_test", { p_league: lid }); err(error);
+    for (let i = 0; id && i < 8; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const { data, error: e2 } = await sb.rpc("discord_result", { p_id: id }); err(e2);
+      if (data != null) return data;
+    }
+    return null;
+  }
+  /** Discord-ID per fører (nøkkel CORE.norm(navn), felles for alle ligaer) som Map. null hvis tabellen ikke finnes ennå. */
+  async function discordIds() {
+    const { data, error } = await sb.from("discord_ids").select("name_key,discord_id");
+    if (missing(error)) return null;
+    err(error); return new Map((data || []).map((r) => [r.name_key, r.discord_id]));
+  }
+  async function setDiscordId(key, id) {
+    const { error } = id ? await sb.from("discord_ids").upsert({ name_key: key, discord_id: id }) : await sb.from("discord_ids").delete().eq("name_key", key);
+    err(error);
+  }
+
   /** Sletter alle førerne i en liga (resultatene beholdes). */
   async function deleteAllDrivers(lid) { const { error } = await sb.from("drivers").delete().eq("league_id", lid); err(error); onWrite("drivers"); }
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
-  return { init, db, deleteAllDrivers, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
+  return { init, db, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
            loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, setStaffName, staffNames, sendReset, setPassword, createAccount, accounts };
 })();

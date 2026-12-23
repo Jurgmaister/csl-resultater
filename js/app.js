@@ -74,7 +74,7 @@
   async function checkAdmin() {
     S.canWrite = S.session ? await DATA.isAdmin() : false;
     S.canSteward = S.session ? await DATA.isSteward() : false;
-    S.admins = null; S.stewards = null; S.accounts = null; S.staff = null;
+    S.admins = null; S.stewards = null; S.accounts = null; S.staff = null; S.dc = null; S.dIds = null;
     if (!S.canWrite && ["import", "setup", "admin"].includes(S.tab)) S.tab = "standings";
     try { S.leagues = await loadVisibleLeagues(); if (!league()) { pickLeague(); return; } } catch (e) {}
     if (S.lid) { try { await loadProtestData(S.lid); } catch (e) {} }
@@ -1331,7 +1331,15 @@
   }
 
   /* ---------------- førere ---------------- */
+  /** Discord-ID-er (bare arrangører). S.dIds: null = ikke hentet, false = tabellen finnes ikke, ellers Map. */
+  function needDiscordIds() {
+    if (!S.canWrite || S.dIds != null || S.dIdsLoading) return;
+    S.dIdsLoading = true;
+    DATA.discordIds().then((m) => { S.dIds = m || false; }).catch(() => { S.dIds = false; }).then(() => { S.dIdsLoading = false; softRender(); });
+  }
   function viewDrivers(L) {
+    needDiscordIds();
+    const dcOn = S.canWrite && S.dIds instanceof Map;
     const counts = {};
     Object.values(S.results).forEach((res) => (res.rows || []).forEach((r) => { const k = CORE.norm(r.name); counts[k] = (counts[k] || 0) + 1; }));
     const q = CORE.norm(S.q);
@@ -1349,6 +1357,7 @@
       return S.canWrite ? `<tr><td><input class="in num" value="${esc(d.num || "")}" data-chg="drv" data-f="num" data-id="${d.id}" aria-label="Bilnummer" /></td>
         <td><input class="in" value="${esc(d.name)}" data-chg="drv" data-f="name" data-id="${d.id}" aria-label="Navn" /></td>
         <td><select data-chg="drv" data-f="div" data-id="${d.id}" aria-label="Divisjon"><option value="1" ${d.div !== 2 ? "selected" : ""}>Div 1</option><option value="2" ${d.div === 2 ? "selected" : ""}>Div 2</option></select></td>
+        ${dcOn ? `<td><input class="in dcid" value="${esc(S.dIds.get(CORE.norm(d.name)) || "")}" data-chg="dcId" data-key="${esc(CORE.norm(d.name))}" inputmode="numeric" maxlength="20" placeholder="Valgfri" aria-label="Discord-ID" /></td>` : ""}
         ${irTd(d)}<td class="num">${counts[CORE.norm(d.name)] || 0}</td>
         <td class="act">${conf ? `<button class="btn sm danger" data-act="delDrv" data-id="${d.id}">Slett</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button>` : `<button class="btn sm ghost" data-act="askDelDrv" data-id="${d.id}" aria-label="Slett ${esc(d.name)}">Slett</button>`}</td></tr>`
         : `<tr><td class="num">${esc(d.num || "")}</td><td class="name">${esc(d.name)}</td><td><span class="div d${d.div || 1}">${d.div || 1}</span></td>${irTd(d)}<td class="num">${counts[CORE.norm(d.name)] || 0}</td><td></td></tr>`;
@@ -1360,7 +1369,8 @@
       ${S.canWrite && S.drivers.length ? `<div class="delall">${S.confirm === "delAllDrv"
         ? `<span>Slette alle ${S.drivers.length} førerne i denne ligaen? Resultatene beholdes.</span><button class="btn sm danger" data-act="delAllDrv">Slett alle</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button>`
         : `<button class="btn sm ghost" data-act="askDelAllDrv">Slett alle førere</button>`}</div>` : ""}
-      ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th>Divisjon</th>${irOn ? `<th class="num">iRating</th>` : ""}<th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      ${dcOn && S.drivers.length ? `<p class="muted small">Førere med Discord-ID blir tagget når de får en protest mot seg. ID-en gjelder i alle ligaer, og bare arrangører ser den. Slik finner du den: slå på Utviklermodus i Discord (Innstillinger → Avansert), høyreklikk på føreren og velg «Kopier bruker-ID».</p>` : ""}
+      ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th>Divisjon</th>${dcOn ? "<th>Discord-ID</th>" : ""}${irOn ? `<th class="num">iRating</th>` : ""}<th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty"><h3>Ingen førere ennå</h3><p class="muted">Importer et løp, så legges førerne inn her automatisk.</p></div>`}`;
   }
 
@@ -1391,6 +1401,23 @@
       <p class="small muted">Gi e-post og passord til personen, f.eks. på Discord. Passordet vises bare nå. Personen kan bytte det etter innlogging ved å trykke på e-postadressen sin øverst.</p>
       <div class="row"><button class="btn sm" data-act="copyNewAcc">Kopier innlogging</button><button class="btn sm ghost" data-act="hideNewAcc">Ferdig</button></div></div>`;
   }
+  /** Discord-varsler per liga. Lagres i egen tabell med en gang (ikke i oppsettet, som alle kan lese). */
+  function discordPanel(L) {
+    if (!S.dc || S.dc.lid !== L.id) {
+      const dc = S.dc = { lid: L.id, hook: undefined };
+      DATA.discordHook(L.id).then((h) => { dc.hook = h; }).catch(() => { dc.hook = undefined; dc.fail = true; }).then(() => softRender());
+    }
+    const dc = S.dc;
+    const body = dc.fail ? `<p class="error">Kunne ikke hente Discord-oppsettet. Last siden på nytt.</p>`
+      : dc.hook === undefined ? `<p class="muted small">Henter…</p>`
+      : dc.hook === null ? `<p class="muted small">Discord-varsler er ikke satt opp i databasen ennå. Kjør <code>supabase/discord.sql</code> i Supabase (SQL Editor → New query → lim inn → Run), og last siden på nytt.</p>`
+      : dc.hook ? `<p><span class="badge nfa">Varsler er på</span></p>
+        <div class="row"><button class="btn sm" data-act="dcTest" ${dc.busy ? "disabled" : ""}>${dc.busy ? "Sender…" : "Send testmelding"}</button>${S.confirm === "dcOff" ? `<span class="confirm">Slå av varsler? <button class="btn sm danger" data-act="dcOff">Slå av</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDcOff">Slå av varsler</button>`}</div>`
+      : `<label class="fld"><span>Webhook-adresse</span><input id="dcUrl" type="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="https://discord.com/api/webhooks/…" /></label>
+        <div class="row"><button class="btn sm primary" data-act="dcSave">Slå på varsler</button></div>
+        <p class="muted small">I Discord: Rediger kanal → Integrasjoner → Webhooks → Ny webhook → Kopier URL. Den som har adressen, kan poste i kanalen, så ikke del den. Bare arrangører kan lese den her.</p>`;
+    return `<section class="panel"><h3>Discord-varsler</h3><p class="muted small">Poster i en Discord-kanal når en protest eller anke sendes inn, og ber motparten svare innen svarfristen. Lagres med en gang. Skjulte ligaer varsler ikke. Legg inn Discord-ID under Førere for å tagge førerne.</p>${body}</section>`;
+  }
   function viewSetup(L) {
     if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", theme: L.theme || "csl", hidden: !!L.hidden, test: !!L.test, logo: L.logo || "", protests: CORE.protestDefaults(L.protests), raceday: L.raceday || [] })); S.draftFor = L.id; }
     const D = S.draft;
@@ -1414,7 +1441,7 @@
       <section class="panel"><h3>Regler</h3><p class="muted small">Reglene stewards velger mellom når de avgjør en sak. Én regel per linje, med nummer og navn fra regelheftet, for eksempel «3.4 Overtaking». «${CORE.RULE_OTHER}» kommer alltid nederst i listen, og da skriver stewarden selv hvilken regel det gjelder.</p>
         <label class="fld"><span>Regler (én per linje)</span><textarea rows="15" data-dr="protests.rulesText">${esc((P.rules || []).join("\n"))}</textarea></label>
         <p class="muted small">Sist i listen: <b>${esc(CORE.RULE_OTHER)}</b></p></section>
-`;
+      ${discordPanel(L)}`;
     return `<div class="viewhead"><div><h2>Oppsett liga</h2><p class="muted">Gjelder «${esc(L.name)}». Endringer lagres når du trykker «Lagre oppsett». Arrangører, stewards og passord finner du under Admin.</p></div>
       <div class="tools"><button class="btn primary" data-act="saveSetup">Lagre oppsett</button></div></div>
       <div class="setup">
@@ -1593,6 +1620,31 @@
     askDelRes: () => { S.confirm = "delRes:" + S.sel; render(); },
     delRes: async () => { const L = league(); S.confirm = null; await write(() => S.db.doc("leagues/" + L.id + "/results/" + S.sel).delete(), "Resultatet er slettet."); render(); },
     askDelDrv: (b) => { S.confirm = "delDrv:" + b.dataset.id; render(); },
+    askDcOff: () => { S.confirm = "dcOff"; render(); },
+    dcSave: async () => {
+      const L = league(), url = $("#dcUrl").value.trim().replace(/\?.*$/, "").replace(/\/$/, "");
+      if (!/^https:\/\/((ptb|canary)\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(url)) return toast("Lim inn hele webhook-adressen fra Discord. Den begynner med https://discord.com/api/webhooks/", "err");
+      const ok = await write(() => DATA.setDiscordHook(L.id, url), "Discord-varsler er slått på. Send en testmelding for å sjekke.");
+      if (ok && S.dc && S.dc.lid === L.id) S.dc.hook = url;
+      render();
+    },
+    dcOff: async () => {
+      const L = league(); S.confirm = null;
+      const ok = await write(() => DATA.setDiscordHook(L.id, ""), "Discord-varsler er slått av.");
+      if (ok && S.dc && S.dc.lid === L.id) S.dc.hook = "";
+      render();
+    },
+    dcTest: async () => {
+      const L = league(), dc = S.dc; if (!dc || dc.busy) return;
+      dc.busy = true; render();
+      let st = null;
+      const ok = await write(async () => { st = await DATA.testDiscord(L.id); }, null);
+      dc.busy = false; render();
+      if (!ok) return;
+      if (st >= 200 && st < 300) toast("Testmeldingen er levert til Discord.");
+      else if (st === 401 || st === 404) toast("Discord kjenner ikke webhooken. Den er trolig slettet. Slå av varsler og lim inn en ny adresse.", "err");
+      else toast("Fikk ikke bekreftet at meldingen kom fram. Se i Discord-kanalen, og prøv igjen om litt.", "err");
+    },
     askDelAllDrv: () => { S.confirm = "delAllDrv"; render(); },
     delAllDrv: async () => { const L = league(); S.confirm = null; await write(() => DATA.deleteAllDrivers(L.id), "Alle førerne er slettet."); },
     delDrv: async (b) => { const L = league(); S.confirm = null; await write(() => S.db.doc("leagues/" + L.id + "/drivers/" + b.dataset.id).delete(), "Føreren er slettet."); },
@@ -1959,11 +2011,23 @@
       await write(() => S.db.doc("leagues/" + L.id).update({ clubs }));
       return;
     }
+    if (c === "dcId") {
+      const v = t.value.trim(), key = t.dataset.key;
+      if (v && !/^\d{17,20}$/.test(v)) { toast("Discord-ID er et tall med 17–20 sifre, ikke brukernavnet.", "err"); return; }
+      if (await write(() => DATA.setDiscordId(key, v), v ? "Discord-ID er lagret." : "Discord-ID er fjernet.")) { if (v) S.dIds.set(key, v); else S.dIds.delete(key); }
+      return;
+    }
     if (c === "drv") {
       const f = t.dataset.f; let v = t.value.trim();
       if (f === "div") v = +v;
       if (f === "name" && !v) { render(); return; }
-      await write(() => S.db.doc("leagues/" + L.id + "/drivers/" + t.dataset.id).update({ [f]: v }));
+      const old = S.drivers.find((x) => x.id === t.dataset.id), oldKey = old ? CORE.norm(old.name) : "";
+      const ok = await write(() => S.db.doc("leagues/" + L.id + "/drivers/" + t.dataset.id).update({ [f]: v }));
+      // Discord-ID-en følger navnet: ta den med når navnet rettes
+      if (ok && f === "name" && S.dIds instanceof Map && S.dIds.get(oldKey) && !S.dIds.get(CORE.norm(v))) {
+        const id = S.dIds.get(oldKey);
+        if (await write(() => DATA.setDiscordId(CORE.norm(v), id))) { S.dIds.set(CORE.norm(v), id); softRender(); }
+      }
     }
     if (c === "nRounds") {
       const n = Math.max(1, Math.min(30, parseInt(t.value, 10) || 1)); const D = S.draft;

@@ -3,6 +3,17 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.4", date: "2026-12-23",
+    no: [
+      "Discord-varsler: ny protest eller anke kan postes automatisk i en Discord-kanal, med svarfrist og lenke til saken. Motparten blir bedt om å svare. Arrangører slår det på per liga under Oppsett liga.",
+      "Førere: arrangører kan legge inn Discord-ID, så blir føreren tagget i varselet.",
+    ],
+    en: [
+      "Discord notifications: a new protest or appeal can be posted automatically in a Discord channel, with the reply deadline and a link to the case. The other party is asked to reply. Organisers turn it on per league under League setup.",
+      "Drivers: organisers can add a Discord ID, so the driver is tagged in the notification.",
+    ],
+  },
+  {
     v: "1.3", date: "2026-12-23",
     no: [
       "Protester: ny svarfrist for den det protesteres mot, 24 timer etter innsending som standard. Fristen vises i saken. Svar og bevis tas imot til saken er avgjort, også etter fristen.",
