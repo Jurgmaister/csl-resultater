@@ -88,6 +88,9 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
   i `results.data.pen` kommer i tillegg.
 - Protestfrist: rundens dato + løpsslutt (`rounds[i].end`, «HH:MM») + `deadlineH` timer (12–168, Europe/Oslo).
   Uten løpsslutt regnes den fra midnatt etter datoen. Runder uten dato har ingen frist. Samme regel i `file_protest` (SQL).
+- Svarfrist for den det protesteres mot: innsending (ved anke: anken) + `protests.responseH` timer (standard 24, 0 = ingen frist),
+  `CORE.responseStatus`. Bare veiledende, ikke sperret i SQL: svar tas imot til saken er avgjort. Stewards må bekrefte for å
+  publisere før fristen når noen ikke har svart. Svar er private hendelser, så bare stewards ser hvem som har svart.
 
 ## Design
 

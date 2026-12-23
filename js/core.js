@@ -457,7 +457,7 @@ const CORE = (() => {
   /** Standardoppsett for protester (ligger i league.protests) */
   function protestDefaults(p) {
     return {
-      enabled: false, deadlineH: 48, appealH: 48, perRound: 2, video: "req",
+      enabled: false, deadlineH: 48, responseH: 24, appealH: 48, perRound: 2, video: "req",
       kinds: ["Kontakt / dytting", "Blokkering", "Utrygg retur til banen", "Ignorerte blått flagg", "Kutting / banegrenser", "Usportslig oppførsel", "Annet"],
       // Regler stewards velger i avgjørelsen (fra CSL-regelheftet). «99 Annet» legges alltid til (RULE_OTHER).
       rules: ["1.1 Code of Conduct", "1.2 Discord", "3.2 Qualifying", "3.3 First lap behavior", "3.4 Overtaking", "3.5 Braking zone",
@@ -513,6 +513,27 @@ const CORE = (() => {
     return out;
   }
 
+  /** Svarfrist for den det protesteres mot (veiledende: svar tas imot til saken er avgjort).
+   *  Regnes fra innsending, eller fra anken når saken er anket. responseH 0 = ingen frist (null).
+   *  events = sakens hendelser. Gir { at, ids: hvem som bør svare, answered: hvem som har svart }.
+   *  Svar er private hendelser, så answered er bare riktig for stewards. */
+  function responseStatus(league, p, events) {
+    const h = +protestDefaults(league && league.protests).responseH || 0;
+    if (h <= 0 || !p || !["submitted", "review", "appealed"].includes(p.status)) return null;
+    const accused = [p.against_driver].concat((p.against_more || []).map((x) => x.id)).filter(Boolean);
+    const evs = (events || []).filter((e) => e.protest_id === p.id);
+    let since = new Date(p.created_at).getTime(), ids = accused;
+    if (p.status === "appealed") {
+      const ap = evs.filter((e) => e.kind === "appeal").sort((a, b) => new Date(a.at) - new Date(b.at)).pop();
+      if (!ap) return null;
+      since = new Date(ap.at).getTime();
+      if (p.appeal_by !== p.by_driver) ids = [p.by_driver].filter(Boolean);
+    }
+    if (!ids.length || !isFinite(since)) return null;
+    const answered = ids.filter((id) => evs.some((e) => e.kind === "response" && e.by_driver === id && new Date(e.at).getTime() >= since));
+    return { at: since + h * 3600000, ids, answered };
+  }
+
   /** Protestfrist: rundens dato + løpsslutt (end, «HH:MM») + deadlineH timer.
    *  Uten løpsslutt: midnatt etter datoen. Uten dato: ingen frist (null). */
   function protestDeadline(league, round) {
@@ -526,6 +547,6 @@ const CORE = (() => {
   }
 
   return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, carBonusStatus, carBonusOf, clubKey, clubsFrom, iratingFrom, raceKeys,
-           cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, decisionDrivers, decisionFor, protestPens, protestDeadline };
+           cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, decisionDrivers, decisionFor, protestPens, protestDeadline, responseStatus };
 })();
 if (typeof module !== "undefined") module.exports = CORE;

@@ -3,6 +3,19 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.3", date: "2026-12-23",
+    no: [
+      "Protester: ny svarfrist for den det protesteres mot, 24 timer etter innsending som standard. Fristen vises i saken. Svar og bevis tas imot til saken er avgjort, også etter fristen.",
+      "Stewards ser hvem som har svart, og må bekrefte hvis de publiserer en avgjørelse før svarfristen er ute og noen ikke har svart.",
+      "Oppsett liga: velg svarfrist (12 timer til 1 uke, eller ingen frist) under Protester.",
+    ],
+    en: [
+      "Protests: new reply deadline for the protested driver, 24 hours after filing by default. The deadline is shown in the case. Replies and evidence are accepted until the case is decided, also after the deadline.",
+      "Stewards see who has replied, and must confirm if they publish a decision before the reply deadline while someone has not replied.",
+      "League setup: choose the reply deadline (12 hours to 1 week, or no deadline) under Protests.",
+    ],
+  },
+  {
     v: "1.2", date: "2026-12-17",
     no: ["Førere: arrangører kan slette alle førerne i ligaen på én gang (f.eks. etter feil import). Må bekreftes, og resultatene beholdes."],
     en: ["Drivers: organisers can delete all drivers in the league at once (e.g. after a wrong import). Needs confirming, and results are kept."],

@@ -911,6 +911,20 @@
       </form></section>`;
   }
 
+  /** Svarfrist for den det protesteres mot. early = fristen er ikke ute, og noen har ikke svart (bare riktig for stewards). */
+  function respInfo(L, p) {
+    const r = CORE.responseStatus(L, p, S.pevents); if (!r) return null;
+    const names = (ids) => ids.map((id) => driverName(id, (accused(p).find((a) => a.id === id) || {}).name || p.by_name || "")).join(", ");
+    const missing = r.ids.filter((id) => !r.answered.includes(id));
+    return { at: r.at, over: Date.now() > r.at, who: names(r.ids), answered: names(r.answered), missing: names(missing), early: Date.now() <= r.at && missing.length > 0 };
+  }
+  function respBox(L, p) {
+    const r = respInfo(L, p); if (!r) return "";
+    return `<div class="note respbox"><div>${r.over ? `<p>Svarfristen gikk ut ${fmtDate(r.at, true)}. Svar og bevis tas fortsatt imot til saken er avgjort.</p>`
+      : `<p><b>Svarfrist:</b> <span>${fmtDate(r.at, true)}</span></p><p><span>Gjelder:</span> <span data-notr>${esc(r.who)}</span></p><p>Send inn din versjon og eventuelt video med «Legg til svar / bevis».</p>`}
+      ${S.canSteward ? `${r.answered ? `<p><b>Har svart:</b> <span data-notr>${esc(r.answered)}</span></p>` : ""}${r.missing ? `<p><b>Har ikke svart:</b> <span data-notr>${esc(r.missing)}</span></p>` : ""}` : ""}</div></div>`;
+  }
+
   function viewCase(L, p) {
     const by = driverName(p.by_driver, p.by_name), ag = driverName(p.against_driver, p.against_name);
     const nb = p.by_num || driverNum(p.by_driver), na = p.against_num || driverNum(p.against_driver);
@@ -960,6 +974,7 @@
         ${decBox}
         ${p.status === "decided" && p.appeal_until ? `<p class="callout">${Date.now() < new Date(p.appeal_until).getTime() ? `Ankefrist: ${fmtDate(p.appeal_until, true)}. En anke koster én protest, og gis tilbake hvis den fører fram.` : `Ankefristen gikk ut ${fmtDate(p.appeal_until, true)}.`}</p>` : ""}
         ${p.status === "decided" && !p.appeal_until && d && d.prev ? `<p class="callout">Anken er behandlet. Avgjørelsen er endelig.</p>` : ""}
+        ${respBox(L, p)}
         ${(canAppeal || canRespond) && !R ? `<div class="row" style="margin-top:0">${canAppeal ? `<button class="btn" data-act="reply" data-v="appeal">Anke avgjørelsen</button>` : ""}${canRespond ? `<button class="btn" data-act="reply" data-v="response">Legg til svar / bevis</button>` : ""}</div>` : ""}
         ${replyForm}
       </div><div>
@@ -1084,6 +1099,7 @@
     const addSel = `<select data-chg="dec.add" aria-label="Legg til fører"><option value="">+ Legg til annen fører fra løpet…</option>${others.map((d) => `<option value="${esc(d.id)}">${d.num ? "#" + esc(d.num) + " " : ""}${esc(d.name)}</option>`).join("")}</select>`;
     const target = p.status === "appealed" ? driverName(p.appeal_by, "den som anket") : by;
     const who = D.outcome === "pen" || D.outcome === "warn";
+    const rs = respInfo(L, p), askEarly = rs && rs.early && S.confirm === "early:" + p.id;
     const per = perOn(p, D), anyPen = formItems(p, D).some((w) => w.outcome === "pen");
     const card = (id) => {
       const e = eachOf(D, id);
@@ -1101,6 +1117,7 @@
       <h2>${p.status === "appealed" ? "Behandle anke i" : "Avgjør"} sak #${p.no}</h2>
       <p class="muted">R${p.round} ${esc(raceLabel(L, p.race))}${p.lap != null ? " · " + LAP + " " + p.lap : ""} · ${esc(by)} mot ${esc(ag)}${p.kind ? `<span> · ${esc(p.kind)}</span>` : ""}</p>
       ${dr ? `<div class="status prov"><b>Utkast</b><span>Lagret av ${esc(staffName(dr.e))}, ${fmtDate(dr.e.at, true)}. Ikke publisert ennå. Førere og publikum ser bare «Under behandling».</span></div>` : ""}
+      ${rs && rs.missing ? `<div class="status prov"><b>${rs.early ? "Svarfristen er ikke ute" : "Mangler svar"}</b><span><span>Har ikke svart:</span> <span data-notr>${esc(rs.missing)}</span>. <span>${rs.early ? `Svarfrist: ${fmtDate(rs.at, true)}` : `Svarfristen gikk ut ${fmtDate(rs.at, true)}.`}</span></span></div>` : ""}
       ${assessments(p).length ? assessList(p) : `<p class="callout">Ingen stewards har lagt inn vurdering ennå. Bruk «Behandle saken» først hvis flere skal uttale seg.</p>`}
       <form data-form="decide">
       <div class="fld"><span>Utfall</span><div class="seg radio">${radio("outcome", "nfa", "Ingen videre handling")}${radio("outcome", "warn", "Advarsel")}${radio("outcome", "pen", "Straff")}${radio("outcome", "rejected", "Avvist (ugyldig protest)")}</div></div>
@@ -1120,7 +1137,8 @@
         ${D.apply ? `<div class="effect"><div class="lbl">Forhåndsvisning av effekten</div>${decisionPreview(L, p, D)}</div>` : ""}
         <span class="muted small">Resultatlisten og standings oppdateres når avgjørelsen publiseres, og straffen vises med lenke til saken.</span></div>` : ""}
       ${p.status !== "appealed" && !p.by_driver ? "" : `<label class="chk"><input type="checkbox" data-chg="dec.refund" ${D.refund ? "checked" : ""} /> ${p.status === "appealed" ? "Anken førte fram" : "Protesten førte fram"} – gi protesten tilbake til ${esc(target)}</label>`}
-      <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="openCase" data-no="${p.no}">Avbryt</button><button class="btn" type="button" data-act="decDraft" ${S.busy ? "disabled" : ""}>Lagre utkast</button><button class="btn primary" type="submit" ${S.busy === "decide" ? "disabled" : ""}>Publiser avgjørelse</button></div>
+      ${askEarly ? `<div class="status prov" id="earlyBox"><span>Svarfristen er ikke ute, og ikke alle har svart. Vil du publisere avgjørelsen likevel?</span><span class="grow row" style="margin-top:0"><button class="btn sm ghost" type="button" data-act="cancelConfirm">Vent</button><button class="btn sm danger" type="submit" ${S.busy === "decide" ? "disabled" : ""}>Publiser likevel</button></span></div>` : ""}
+      <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="openCase" data-no="${p.no}">Avbryt</button><button class="btn" type="button" data-act="decDraft" ${S.busy ? "disabled" : ""}>Lagre utkast</button><button class="btn primary" type="submit" ${S.busy === "decide" || askEarly ? "disabled" : ""}>Publiser avgjørelse</button></div>
       <p class="muted small" style="text-align:right">«Lagre utkast» lagrer forslaget med ditt navn, slik at andre stewards kan se og endre det. Det er ingen frist for å publisere.</p>
       </form></section>`;
   }
@@ -1378,18 +1396,20 @@
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     const P = D.protests;
-    const hours = (field) => `<select data-dr="protests.${field}" data-num="1">${[12, 24, 48, 72, 96, 168].map((h) => `<option value="${h}" ${+P[field] === h ? "selected" : ""}>${h === 168 ? "1 uke" : h + " timer"}</option>`).join("")}</select>`;
+    const hours = (field, none) => `<select data-dr="protests.${field}" data-num="1">${none ? `<option value="0" ${!+P[field] ? "selected" : ""}>Ingen frist</option>` : ""}${[12, 24, 48, 72, 96, 168].map((h) => `<option value="${h}" ${+P[field] === h ? "selected" : ""}>${h === 168 ? "1 uke" : h + " timer"}</option>`).join("")}</select>`;
     const protestPanels = !Array.isArray(S.protests)
       ? `<section class="panel"><h3>Protester</h3><p class="muted small">Protestsystemet er ikke satt opp i databasen ennå. Kjør <code>supabase/protester.sql</code> i Supabase (SQL Editor → New query → lim inn → Run), og last siden på nytt.</p></section>`
       : `<section class="panel"><h3>Protester</h3>
         <label class="chk"><input type="checkbox" ${P.enabled ? "checked" : ""} data-dr="protests.enabled" /> Ta imot protester i denne ligaen</label>
         <div class="grid2">
           <label class="fld"><span>Protestfrist etter løpsslutt</span>${hours("deadlineH")}</label>
+          <label class="fld"><span>Svarfrist etter innsendt protest</span>${hours("responseH", true)}</label>
           <label class="fld"><span>Ankefrist etter avgjørelse</span>${hours("appealH")}</label>
           <label class="fld"><span>Protester per fører per runde</span><input type="number" min="1" max="20" class="num" value="${+P.perRound || 2}" data-dr="protests.perRound" /></label>
           <label class="fld"><span>Video</span><select data-dr="protests.video"><option value="req" ${P.video === "req" ? "selected" : ""}>Påkrevd</option><option value="opt" ${P.video !== "req" ? "selected" : ""}>Valgfri</option></select></label>
         </div>
         <p class="muted small">Fristen regnes fra løpsslutt: session start + hele Raceday-programmet (uten program: løpsstart). Uten klokkeslett regnes den fra midnatt etter datoen. Runder uten dato har ingen frist.</p>
+        <p class="muted small">Svarfristen er tiden den det protesteres mot har til å svare og legge ved bevis. Svar tas imot til saken er avgjort, også etter fristen. Stewards får en advarsel hvis de avgjør saken før fristen er ute og noen ikke har svart. Ved anke regnes fristen fra anken.</p>
         <label class="fld"><span>Hendelsestyper (én per linje)</span><textarea rows="7" data-dr="protests.kindsText">${esc(P.kinds.join("\n"))}</textarea></label></section>
       <section class="panel"><h3>Regler</h3><p class="muted small">Reglene stewards velger mellom når de avgjør en sak. Én regel per linje, med nummer og navn fra regelheftet, for eksempel «3.4 Overtaking». «${CORE.RULE_OTHER}» kommer alltid nederst i listen, og da skriver stewarden selv hvilken regel det gjelder.</p>
         <label class="fld"><span>Regler (én per linje)</span><textarea rows="15" data-dr="protests.rulesText">${esc((P.rules || []).join("\n"))}</textarea></label>
@@ -1493,6 +1513,7 @@
     if (path === "scaleText") { D.scale = String(val).split(/[,;\s]+/).map((x) => parseFloat(x.replace(",", "."))).filter((x) => isFinite(x)); return; }
     if (path === "protests.rulesText") { D.protests.rules = String(val).split("\n").map((x) => x.trim()).filter((x) => x && !/^99\s+annet$/i.test(x)); return; }
     if (path === "protests.kindsText") { D.protests.kinds = String(val).split("\n").map((x) => x.trim()).filter(Boolean); return; }
+    if (path === "protests.responseH") val = Math.max(0, parseInt(val, 10) || 0);
     if (/^protests\.(deadlineH|appealH|perRound)$/.test(path)) val = Math.max(1, parseInt(val, 10) || 1);
     const p = path.split("."); let o = D;
     for (let i = 0; i < p.length - 1; i++) o = o[p[i]];
@@ -1619,7 +1640,7 @@
       if (ok) await loadProtestData(L.id);
       render();
     },
-    pDecide: () => { S.pv.mode = "decide"; S.dec = null; render(); window.scrollTo(0, 0); },
+    pDecide: () => { S.pv.mode = "decide"; S.dec = null; S.confirm = null; render(); window.scrollTo(0, 0); },
     decPen: (b) => {
       const D = S.dec; if (!D) return;
       const f = b.dataset.v; D[f] = !D[f];
@@ -1805,6 +1826,9 @@
       if (fd.items.some((w) => w.outcome === "pen" && !w.pens.length) || (!fd.per && D.outcome === "pen" && !fd.pens.length)) return toast("Velg minst én straff med et tall over 0.", "err");
       if (who && !D.ruleSel) return toast("Velg hvilken regel som er brutt.", "err");
       if (D.ruleSel === CORE.RULE_OTHER && !(D.ruleOther || "").trim()) return toast("Skriv hvilken regel det gjelder under «99 Annet».", "err");
+      const rs = respInfo(L, p);
+      if (rs && rs.early && S.confirm !== "early:" + p.id) { S.confirm = "early:" + p.id; render(); const bx = $("#earlyBox"); if (bx) bx.scrollIntoView({ block: "center" }); return; }
+      S.confirm = null;
       const appealed = p.status === "appealed";
       const decision = {
         outcome: fd.outcome, ...(fd.per ? { per: true } : {}), drivers: fd.drivers, driver: fd.driver, driverName: fd.driverName,
