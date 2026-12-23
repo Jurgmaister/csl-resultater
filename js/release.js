@@ -3,6 +3,11 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.5", date: "2026-12-23",
+    no: ["Førerdatabase: under Førere kan arrangører velge «Førerdatabase» og se alle førere fra alle ligaer samlet. Discord-ID legges inn én gang per fører og gjelder i alle ligaer. Listen kan filtreres på dem som mangler ID."],
+    en: ["Driver database: under Drivers, organisers can choose “Driver database” to see all drivers from all leagues in one place. The Discord ID is added once per driver and applies in all leagues. The list can be filtered to those without an ID."],
+  },
+  {
     v: "1.4", date: "2026-12-23",
     no: [
       "Discord-varsler: ny protest eller anke kan postes automatisk i en Discord-kanal, med svarfrist og lenke til saken. Motparten blir bedt om å svare. Arrangører slår det på per liga under Oppsett liga.",

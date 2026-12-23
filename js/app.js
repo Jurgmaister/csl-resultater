@@ -56,6 +56,7 @@
     clearTimeout(reloadT[table]);
     reloadT[table] = setTimeout(async () => {
       try {
+        if (table === "drivers") S.allDrv = null;
         if (table === "leagues") { S.leagues = await loadVisibleLeagues(); if (!league()) pickLeague(); else softRender(); }
         else if (S.lid && table === "drivers") { S.drivers = await DATA.loadDrivers(S.lid); softRender(); }
         else if (S.lid && table === "results") { S.results = await DATA.loadResults(S.lid); softRender(); }
@@ -74,7 +75,7 @@
   async function checkAdmin() {
     S.canWrite = S.session ? await DATA.isAdmin() : false;
     S.canSteward = S.session ? await DATA.isSteward() : false;
-    S.admins = null; S.stewards = null; S.accounts = null; S.staff = null; S.dc = null; S.dIds = null;
+    S.admins = null; S.stewards = null; S.accounts = null; S.staff = null; S.dc = null; S.dIds = null; S.allDrv = null; S.allDrvFail = false;
     if (!S.canWrite && ["import", "setup", "admin"].includes(S.tab)) S.tab = "standings";
     try { S.leagues = await loadVisibleLeagues(); if (!league()) { pickLeague(); return; } } catch (e) {}
     if (S.lid) { try { await loadProtestData(S.lid); } catch (e) {} }
@@ -1337,8 +1338,47 @@
     S.dIdsLoading = true;
     DATA.discordIds().then((m) => { S.dIds = m || false; }).catch(() => { S.dIds = false; }).then(() => { S.dIdsLoading = false; softRender(); });
   }
+  /** Førerdatabasen: alle førere på tvers av ligaene, én rad per navn. Bare arrangører. */
+  function driverDb() {
+    const m = new Map();
+    (S.allDrv || []).forEach((d) => {
+      const k = CORE.norm(d.name); if (!k) return;
+      const r = m.get(k) || { key: k, name: d.name, leagues: new Set() };
+      r.leagues.add(d.league_id); m.set(k, r);
+    });
+    // ID-er for førere som ikke står i noen liga lenger
+    S.dIds.forEach((id, k) => { if (!m.has(k)) m.set(k, { key: k, name: k.replace(/(^|[\s-])(\S)/g, (x, a, b) => a + b.toUpperCase()), leagues: new Set() }); });
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "nb"));
+  }
+  const drvSeg = () => !S.canWrite ? "" : `<div class="seg" role="group" aria-label="Førere"><button class="${S.drvAll ? "" : "on"}" data-act="drvMode" data-v="">Denne ligaen</button><button class="${S.drvAll ? "on" : ""}" data-act="drvMode" data-v="all">Førerdatabase</button></div>`;
+  function viewDriverDb() {
+    if (!S.allDrv && !S.allDrvLoading && !S.allDrvFail) {
+      S.allDrvLoading = true;
+      DATA.loadAllDrivers().then((x) => { S.allDrv = x; }).catch(() => { S.allDrvFail = true; }).then(() => { S.allDrvLoading = false; softRender(); });
+    }
+    const head = (sub, tools) => `<div class="viewhead"><div><h2>Førerdatabase</h2><p class="muted">${sub}</p></div><div class="tools">${drvSeg()}${tools || ""}</div></div>`;
+    if (S.dIds === false) return head("Alle førere på tvers av ligaene.") + `<div class="empty"><p class="muted">Kunne ikke hente Discord-ID-ene. Sjekk at supabase/discord.sql er kjørt i Supabase, og last siden på nytt.</p></div>`;
+    if (S.allDrvFail) return head("Alle førere på tvers av ligaene.") + `<div class="empty"><p class="muted">Kunne ikke hente førerne. Last siden på nytt.</p></div>`;
+    if (!S.allDrv || !(S.dIds instanceof Map)) return head("Alle førere på tvers av ligaene.") + `<div class="empty"><div class="spin"></div><p>Henter…</p></div>`;
+    const all = driverDb(), q = CORE.norm(S.q), byId = new Map();
+    all.forEach((r) => { const id = S.dIds.get(r.key); if (id) byId.set(id, (byId.get(id) || []).concat(r)); });
+    const has = all.filter((r) => S.dIds.get(r.key)).length;
+    const list = all.filter((r) => (!q || r.key.includes(q)) && (!S.drvMiss || !S.dIds.get(r.key)));
+    const rows = list.map((r) => {
+      const id = S.dIds.get(r.key) || "", same = id ? byId.get(id).filter((x) => x !== r) : [];
+      const lg = S.leagues.filter((l) => r.leagues.has(l.id)).map((l) => esc(l.name)).join(", ");
+      return `<tr><td class="name"><span data-notr>${esc(r.name)}</span></td><td class="lg muted small">${lg ? `<span data-notr>${lg}</span>` : "Ingen liga"}</td>
+        <td><input class="in dcid" value="${esc(id)}" data-chg="dcId" data-key="${esc(r.key)}" inputmode="numeric" maxlength="20" placeholder="Mangler" aria-label="Discord-ID" />${same.length ? `<p class="error small"><span>Samme ID som</span> <span data-notr>${esc(same.map((x) => x.name).join(", "))}</span></p>` : ""}</td></tr>`;
+    }).join("");
+    return head(`${has} av ${all.length} førere har Discord-ID.`, `<input type="search" id="q" placeholder="Søk etter fører" value="${esc(S.q)}" data-inp="q" aria-label="Søk" />`)
+      + `<p class="muted small">Legg inn Discord-ID én gang per fører, så blir føreren tagget i protestvarsler i alle ligaer. Nye førere kommer hit automatisk ved import. Lagres med en gang, og bare arrangører ser ID-ene.</p>
+      <p class="muted small">Slik finner du ID-en: slå på Utviklermodus i Discord (Innstillinger → Avansert), høyreklikk på føreren og velg «Kopier bruker-ID».</p>
+      <label class="chk"><input type="checkbox" data-chg="drvMiss" ${S.drvMiss ? "checked" : ""} /> Vis bare førere uten Discord-ID</label>
+      ${rows ? `<div class="tablewrap"><table class="grid drv ddb"><thead><tr><th>Navn</th><th>Ligaer</th><th>Discord-ID</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty"><p class="muted">${S.drvMiss && !q ? "Alle førere har Discord-ID." : "Ingen treff."}</p></div>`}`;
+  }
   function viewDrivers(L) {
     needDiscordIds();
+    if (S.canWrite && S.drvAll) return viewDriverDb();
     const dcOn = S.canWrite && S.dIds instanceof Map;
     const counts = {};
     Object.values(S.results).forEach((res) => (res.rows || []).forEach((r) => { const k = CORE.norm(r.name); counts[k] = (counts[k] || 0) + 1; }));
@@ -1363,13 +1403,13 @@
         : `<tr><td class="num">${esc(d.num || "")}</td><td class="name">${esc(d.name)}</td><td><span class="div d${d.div || 1}">${d.div || 1}</span></td>${irTd(d)}<td class="num">${counts[CORE.norm(d.name)] || 0}</td><td></td></tr>`;
     }).join("");
     return `<div class="viewhead"><div><h2>Førere</h2><p class="muted">${S.drivers.length} førere · ${n2} i ${esc(d2n)}. Nye førere legges til automatisk ved import.</p></div>
-      <div class="tools"><input type="search" id="q" placeholder="Søk etter fører" value="${esc(S.q)}" data-inp="q" aria-label="Søk" /></div></div>
+      <div class="tools">${drvSeg()}<input type="search" id="q" placeholder="Søk etter fører" value="${esc(S.q)}" data-inp="q" aria-label="Søk" /></div></div>
       ${S.canWrite ? `<form class="addrow" data-form="addDrv"><input id="adNum" placeholder="#" class="num" aria-label="Bilnummer" /><input id="adName" placeholder="Navn, slik det står i iRacing" required aria-label="Navn" />
         <select id="adDiv" aria-label="Divisjon"><option value="1">Div 1</option><option value="2">Div 2</option></select><button class="btn" type="submit">Legg til fører</button></form>` : ""}
       ${S.canWrite && S.drivers.length ? `<div class="delall">${S.confirm === "delAllDrv"
         ? `<span>Slette alle ${S.drivers.length} førerne i denne ligaen? Resultatene beholdes.</span><button class="btn sm danger" data-act="delAllDrv">Slett alle</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button>`
         : `<button class="btn sm ghost" data-act="askDelAllDrv">Slett alle førere</button>`}</div>` : ""}
-      ${dcOn && S.drivers.length ? `<p class="muted small">Førere med Discord-ID blir tagget når de får en protest mot seg. ID-en gjelder i alle ligaer, og bare arrangører ser den. Slik finner du den: slå på Utviklermodus i Discord (Innstillinger → Avansert), høyreklikk på føreren og velg «Kopier bruker-ID».</p>` : ""}
+      ${dcOn && S.drivers.length ? `<p class="muted small">Førere med Discord-ID blir tagget når de får en protest mot seg. ID-en gjelder i alle ligaer, og bare arrangører ser den. Under «Førerdatabase» ser du alle førerne samlet.</p>` : ""}
       ${S.drivers.length ? `<div class="tablewrap"><table class="grid drv"><thead><tr><th class="num">#</th><th>Navn</th><th>Divisjon</th>${dcOn ? "<th>Discord-ID</th>" : ""}${irOn ? `<th class="num">iRating</th>` : ""}<th class="num">Løp</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="empty"><h3>Ingen førere ennå</h3><p class="muted">Importer et løp, så legges førerne inn her automatisk.</p></div>`}`;
   }
@@ -1620,6 +1660,7 @@
     askDelRes: () => { S.confirm = "delRes:" + S.sel; render(); },
     delRes: async () => { const L = league(); S.confirm = null; await write(() => S.db.doc("leagues/" + L.id + "/results/" + S.sel).delete(), "Resultatet er slettet."); render(); },
     askDelDrv: (b) => { S.confirm = "delDrv:" + b.dataset.id; render(); },
+    drvMode: (b) => { S.drvAll = b.dataset.v === "all"; S.allDrv = null; S.allDrvFail = false; S.confirm = null; render(); },
     askDcOff: () => { S.confirm = "dcOff"; render(); },
     dcSave: async () => {
       const L = league(), url = $("#dcUrl").value.trim().replace(/\?.*$/, "").replace(/\/$/, "");
@@ -2011,10 +2052,11 @@
       await write(() => S.db.doc("leagues/" + L.id).update({ clubs }));
       return;
     }
+    if (c === "drvMiss") { S.drvMiss = t.checked; render(); return; }
     if (c === "dcId") {
       const v = t.value.trim(), key = t.dataset.key;
       if (v && !/^\d{17,20}$/.test(v)) { toast("Discord-ID er et tall med 17–20 sifre, ikke brukernavnet.", "err"); return; }
-      if (await write(() => DATA.setDiscordId(key, v), v ? "Discord-ID er lagret." : "Discord-ID er fjernet.")) { if (v) S.dIds.set(key, v); else S.dIds.delete(key); }
+      if (await write(() => DATA.setDiscordId(key, v), v ? "Discord-ID er lagret." : "Discord-ID er fjernet.")) { if (v) S.dIds.set(key, v); else S.dIds.delete(key); if (S.drvAll) softRender(); }
       return;
     }
     if (c === "drv") {

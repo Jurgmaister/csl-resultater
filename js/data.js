@@ -71,6 +71,15 @@ const DATA = (() => {
     err(error);
     return data || [];
   }
+  /** Alle førere i alle ligaer (førerdatabasen). Hentes sidevis, fordi Supabase gir høyst 1000 rader om gangen. */
+  async function loadAllDrivers() {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from("drivers").select("id,name,league_id").order("id").range(from, from + 999);
+      err(error); out.push(...(data || []));
+      if (!data || data.length < 1000) return out;
+    }
+  }
   async function loadResults(lid) {
     const { data, error } = await sb.from("results").select("rid,data").eq("league_id", lid);
     err(error);
@@ -217,6 +226,6 @@ const DATA = (() => {
   /** Sletter alle førerne i en liga (resultatene beholdes). */
   async function deleteAllDrivers(lid) { const { error } = await sb.from("drivers").delete().eq("league_id", lid); err(error); onWrite("drivers"); }
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
-  return { init, db, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
+  return { init, db, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadAllDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
            loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, setStaffName, staffNames, sendReset, setPassword, createAccount, accounts };
 })();
