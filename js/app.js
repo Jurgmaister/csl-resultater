@@ -198,7 +198,31 @@
     if (S.pending && !(a && a.closest && a.closest("#view") && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) { S.pending = false; render(); }
   }, 0));
 
+  /** Holder tabelloverskriften synlig ved blaing. Tabeller som får plass i bredden, følger siden (fit).
+      For brede tabeller må ha egen ramme for å kunne blas sidelengs, og får høyde etter skjermen (box). */
+  function fitTables() {
+    const top = $("header.top"); if (!top) return;
+    document.documentElement.style.setProperty("--hdr", Math.floor(top.getBoundingClientRect().height + (parseFloat(getComputedStyle(top).top) || 0)) + "px");
+    document.querySelectorAll("#view .tablewrap:not(.short)").forEach((w) => {
+      const x = w.scrollLeft, y = w.scrollTop;
+      w.classList.remove("fit", "box");
+      w.classList.add(w.scrollWidth > w.clientWidth + 1 ? "box" : "fit");
+      if (x) w.scrollLeft = x; if (y) w.scrollTop = y;
+    });
+  }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => fitTables()); ro.observe($("header.top")); ro.observe($("#view")); }
+  const scrollKey = () => [S.tab, S.lid, S.sel, S.hallMode, S.stMode, S.resMode, !!S.drvAll, !!S.hed].join("|");
+
   function render() {
+    const wraps = () => [...document.querySelectorAll("#view .tablewrap")];
+    const pos = S.scrollKey === scrollKey() ? wraps().map((w) => [w.scrollLeft, w.scrollTop]) : [];
+    renderView();
+    fitTables();
+    // Siden tegnes på nytt ved hvert trykk: behold hvor langt man har bladd i tabellen
+    if (pos.length) wraps().forEach((w, i) => { if (pos[i]) { w.scrollLeft = pos[i][0]; w.scrollTop = pos[i][1]; } });
+    S.scrollKey = scrollKey();
+  }
+  function renderView() {
     renderTop();
     const v = $("#view");
     const L = league();

@@ -97,11 +97,15 @@ input.num{width:80px;text-align:center}
 .cbs.ok{background:#e3f4d8;color:#2f6b14}.cbs.won{background:var(--green);color:#fff;cursor:default}.cbs.lost{background:var(--surface2);color:var(--muted);text-decoration:line-through}
 :root[data-theme="dark"] .cbs.ok{background:#20361a;color:#9fdc7c}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .cbs.ok{background:#20361a;color:#9fdc7c}}
-.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.tablewrap{--sth:0px;overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+/* Overskriften står fast ved blaing (fitTables i app.js): fit = tabellen får plass i bredden og følger siden,
+   box = for bred, så den blar i sin egen ramme på høyde med skjermen */
+.tablewrap.fit{--sth:var(--hdr,0px);overflow:clip}
+.tablewrap.box{overflow:auto;max-height:max(320px,calc(100vh - var(--hdr,0px) - 20px))}
 .tablewrap.short{max-height:420px;overflow-y:auto}
 table.grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
-.grid th{position:sticky;top:0;background:var(--surface2);text-align:left;font:700 13px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px 8px;border-bottom:2px solid var(--ink);white-space:nowrap;z-index:1}
-.grid thead tr:nth-child(2) th{top:31px}
+.grid th{position:sticky;top:var(--sth,0px);background:var(--surface2);text-align:left;font:700 13px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px 8px;border-bottom:2px solid var(--ink);white-space:nowrap;z-index:1}
+.grid thead tr:nth-child(2) th{top:calc(var(--sth,0px) + 31px)}
 .grid th.grp{text-align:center;border-bottom:1px solid var(--line);color:var(--ink);font-size:14px;letter-spacing:.03em;text-transform:none;border-left:1px solid var(--line)}
 .grid td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .grid tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--surface2) 70%,transparent)}
@@ -125,8 +129,8 @@ table.grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .sty-B .grid .tot{border-left:2px solid var(--rline)}
 .sty-B .grid td.r1:not(.p1):not(.p2):not(.p3),.sty-C .grid td.r1:not(.p1):not(.p2):not(.p3){background-image:linear-gradient(var(--rtint),var(--rtint))}
 .sty-B .grid th.r1,.sty-C .grid th.r1{background:var(--rhead)}
-.sty-C .grid th.grp{border-top:3px solid var(--accent)}
-.sty-C .grid th.grp.r1{border-top-color:#6e9ff0}
+.sty-C .grid th.grp{box-shadow:inset 0 3px 0 var(--accent)}
+.sty-C .grid th.grp.r1{box-shadow:inset 0 3px 0 #6e9ff0}
 .sty-C .grid .tot{border-left:3px solid var(--accent)}
 .sty-C .grid td.tot{background-image:linear-gradient(var(--accent-soft),var(--accent-soft));font-size:16px}
 .sty-C .grid .pos{box-sizing:border-box;width:44px;min-width:44px;max-width:44px}
@@ -343,6 +347,9 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 .formgrid{align-items:end}.formgrid>*{min-width:0}.formgrid select,.formgrid input{width:100%}
 @media (max-width:600px){.formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.formgrid .s2{grid-column:span 1}.formgrid .s4{grid-column:1/-1}.formbtns .btn{flex:1;justify-content:center;padding:12px}}
 @media (max-width:520px){.case{grid-template-columns:1fr}.filters .grow{margin-left:0;width:100%}.filters .grow .btn{flex:1;justify-content:center}}
+/* Streken under overskriften som skygge: en vanlig ramme følger ikke med når overskriften står fast */
+.grid thead tr:last-child th,.grid thead th[rowspan]{border-bottom-color:transparent;box-shadow:inset 0 -2px 0 var(--ink)}
+.sty-C .grid thead tr:last-child th.name,.sty-C .grid thead th.name[rowspan]{box-shadow:inset 0 -2px 0 var(--ink),4px 0 6px -4px rgba(0,0,0,.35)}
 /* Hall of Fame */
 .fl{display:inline-block;width:22px;height:16px;border-radius:2px;flex:0 0 auto}
 svg.fl{box-shadow:0 0 0 1px rgba(0,0,0,.14)}
@@ -374,14 +381,14 @@ svg.fl{box-shadow:0 0 0 1px rgba(0,0,0,.14)}
 <main class="wrap" id="view"></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=2026-12-28"></script>
+<script src="js/config.js?v=2026-12-28b"></script>
 <script>const CSL_LOGO = "assets/csl-logo.jpg"; document.getElementById("brandLogo").src = CSL_LOGO;</script>
-<script src="js/release.js?v=2026-12-28"></script>
-<script src="js/i18n.js?v=2026-12-28"></script>
-<script src="js/core.js?v=2026-12-28"></script>
-<script src="js/hall.js?v=2026-12-28"></script>
-<script src="js/export.js?v=2026-12-28"></script>
-<script src="js/data.js?v=2026-12-28"></script>
-<script src="js/app.js?v=2026-12-28"></script>
+<script src="js/release.js?v=2026-12-28b"></script>
+<script src="js/i18n.js?v=2026-12-28b"></script>
+<script src="js/core.js?v=2026-12-28b"></script>
+<script src="js/hall.js?v=2026-12-28b"></script>
+<script src="js/export.js?v=2026-12-28b"></script>
+<script src="js/data.js?v=2026-12-28b"></script>
+<script src="js/app.js?v=2026-12-28b"></script>
 </body>
 </html>

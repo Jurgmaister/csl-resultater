@@ -3,6 +3,11 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.7", date: "2026-12-28",
+    no: ["Overskriften i tabellene (plass, fører og så videre) står nå fast øverst når du blar nedover, i Hall of Fame, standings, resultater og førerlister."],
+    en: ["The table header (position, driver and so on) now stays visible at the top when you scroll down, in Hall of Fame, standings, results and driver lists."],
+  },
+  {
     v: "1.6", date: "2026-12-28",
     no: [
       "Ny fane: Hall of Fame, med sammenlagtpall, Race podiums og alle sesonger siden 2015. Trykk på en fører eller en sesong for detaljer.",

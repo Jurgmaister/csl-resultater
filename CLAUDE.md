@@ -106,6 +106,8 @@ Fargetema på eksportene velges per liga (`leagues.config.theme`, `EXPORT.THEMES
 logo til venstre, gull/sølv/bronse for 1./2./3. plass i hvert løp. Selve nettsiden bruker alltid lyst tema
 (`data-theme="light"` på `<html>`, uansett nettleserens innstilling; de mørke fargetokenene ligger der fortsatt) i Barlow / Barlow Condensed.
 
+Tabelloverskrifter står fast ved blaing: `fitTables` i app.js gir `.tablewrap` klassen `fit` (får plass i bredden, følger siden under toppmenyen, `--hdr`) eller `box` (for bred, blar i egen ramme).
+
 ## Arbeidsflyt
 
 - Commit og push til `main`; GitHub Pages publiserer automatisk på et par minutter.
