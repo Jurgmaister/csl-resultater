@@ -3,6 +3,11 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.10", date: "2026-12-28",
+    no: ["Gap i resultatene er rettet for løp importert fra JSON. Avstandene ble lagt sammen nedover listen og ble altfor store. Løp som alt er importert, vises nå riktig uten ny import. Plasseringer og poeng er ikke endret. Bilder og PDF-er som er lastet ned tidligere, har fortsatt de gamle tidene."],
+    en: ["Gaps in the results are fixed for races imported from JSON. The gaps were added together down the list and became far too big. Races already imported are now shown correctly without a new import. Positions and points are unchanged. Images and PDFs downloaded earlier still have the old times."],
+  },
+  {
     v: "1.9", date: "2026-12-28",
     no: ["Discord-varsler: hver liga kan nå også varsle i en egen kanal for stewards. Den får de samme varslene om protester og anker, uten tagging. Slås på under Oppsett liga → Discord-varsler."],
     en: ["Discord notifications: each league can now also notify a separate channel for stewards. It gets the same notifications about protests and appeals, without tagging. Turn it on under League setup → Discord notifications."],

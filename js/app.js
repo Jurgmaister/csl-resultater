@@ -1325,7 +1325,7 @@
     const multi = impSessions(I).length > 1;
     await S.db.doc(base + "/results/" + id).set({ round: I.round, race, format: p.format, source: (I.file || "Innlimt tekst") + (multi ? " · " + p.name : ""),
       track: p.track || "", date: p.date || "", importedAt: new Date().toISOString(), half: false, pen: {}, rows: p.rows,
-      raceTime: p.raceTime || null, raceTimeSrc: p.raceTimeSrc || "" });
+      raceTime: p.raceTime || null, raceTimeSrc: p.raceTimeSrc || "", gapLead: true });
     for (const r of p.rows) {
       const d = dm.get(CORE.norm(r.name)); const cls = r.cls === 1 || r.cls === 2 ? r.cls : null;
       if (!d) { const ref = S.db.collection(base + "/drivers").doc(); await ref.set({ name: r.name, num: r.num || "", div: cls || 1, cust: r.cust || null }); dm.set(CORE.norm(r.name), { id: ref.id, name: r.name, div: cls || 1, num: r.num || "", cust: r.cust || null }); }

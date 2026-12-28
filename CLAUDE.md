@@ -79,7 +79,8 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
 ## Regler for resultater
 
 - Formater: CSV fra iRaceControl (har kolonnen «Car Type»; Interval = avstand til bilen foran, summeres
-  til gap til vinneren), CSV fra iRacing (Interval = gap til leder) og JSON fra iRacing.
+  til gap til vinneren), CSV fra iRacing (Interval = gap til leder) og JSON fra iRacing (`interval` = gap til leder i 1/10000 s,
+  kuttes til tusendeler som hos iRacing). Før v1.10 ble JSON-gap summert; `CORE.fixGaps` retter gamle rader når de leses (`gapLead` = riktig).
 - Divisjon: «Car Class ID» i filen (1 = Div 1, 2 = Div 2) hvis den finnes, ellers førerlisten.
 - Poeng etter plassering i klassen. Standard CSL-skala: 60-54-49-45-42-39-37-35-33-31, deretter 29 og
   ned med 1. Division 2 har egen rangering og egen poengfordeling (beste Div 2-fører får full poengsum).

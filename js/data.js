@@ -83,7 +83,7 @@ const DATA = (() => {
   async function loadResults(lid) {
     const { data, error } = await sb.from("results").select("rid,data").eq("league_id", lid);
     err(error);
-    const out = {}; (data || []).forEach((r) => (out[r.rid] = { ...r.data, id: r.rid })); return out;
+    const out = {}; (data || []).forEach((r) => (out[r.rid] = { ...CORE.fixGaps(r.data), id: r.rid })); return out;
   }
   async function isAdmin() { const { data, error } = await sb.rpc("is_admin"); if (error) return false; return !!data; }
   async function listAdmins() { const { data, error } = await sb.from("admins").select("*").order("added_at"); err(error); return data || []; }

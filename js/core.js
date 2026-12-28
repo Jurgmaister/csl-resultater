@@ -146,6 +146,22 @@ const CORE = (() => {
     return { ...sessions[0], sessions };
   }
 
+  /** Tid i 1/10000 s fra JSON som sekunder. iRacing kutter etter tusendeler (runder ikke av), så tidene blir som på iRacing-siden. */
+  const trunc3 = (v) => Math.floor(v / 10) / 1000;
+  /** Retter resultater importert fra JSON før versjon 1.10: da ble gap til leder feilaktig lagt sammen nedover listen.
+      Merket gapLead betyr at gapene er riktige. Fra første fører med runde(r) bak ble det aldri lagt sammen. */
+  function fixGaps(data) {
+    if (!data || data.format !== "iRacing JSON" || data.gapLead || !Array.isArray(data.rows)) return data;
+    let prev = 0, broke = false;
+    const gaps = new Map();
+    data.rows.slice().sort((a, b) => a.pos - b.pos).forEach((r, i) => {
+      if (/L$/.test(r.gap || "")) broke = true;
+      const s = broke || i === 0 ? null : secs(r.gap);
+      if (s != null) { gaps.set(r, fmtGap(Math.max(0, s - prev))); prev = s; }
+    });
+    return { ...data, gapLead: true, rows: data.rows.map((r) => (gaps.has(r) ? { ...r, gap: gaps.get(r) } : r)) };
+  }
+
   function jsonSession(d, race) {
     let res = (race.results || []).filter((r) => r.finish_position >= 0);
     res = res.filter((r) => {
@@ -166,24 +182,17 @@ const CORE = (() => {
       let gap = "";
       if (pos === 1) gap = "-00.000";
       else if (laps < leaderLaps) gap = "-" + (leaderLaps - laps) + " L";
-      else if (r.interval > 0) gap = fmtGap(r.interval / 10000);
+      else if (r.interval > 0) gap = fmtGap(trunc3(r.interval)); // avstand til leder, også i JSON
       const liv = r.livery || dr.livery || {};
       return {
         pos, name: r.display_name || dr.display_name || "", num: liv.car_number || "", car: dr.car_name || r.car_name || "",
         start: startsUseful && r.starting_position >= 0 ? r.starting_position + 1 : null, laps, led: r.laps_lead || 0,
-        inc: r.incidents || 0, best: r.best_lap_time > 0 ? fmtLap(r.best_lap_time / 10000) : "", out: r.reason_out || "",
+        inc: r.incidents || 0, best: r.best_lap_time > 0 ? fmtLap(trunc3(r.best_lap_time)) : "", out: r.reason_out || "",
         dq: isDQ(r.reason_out), cls: cls === 1 || cls === 2 ? cls : (cls > 0 ? cls : null), cust: dr.cust_id || null, club: r.flair_name || dr.flair_name || "", gap,
         ir: (dr.newi_rating ?? r.newi_rating) > 0 ? (dr.newi_rating ?? r.newi_rating) : ((dr.oldi_rating ?? r.oldi_rating) > 0 ? (dr.oldi_rating ?? r.oldi_rating) : null), irAt: d.start_time || "",
-        _iv: r.interval > 0 ? r.interval / 10000 : 0, _avg: r.average_lap > 0 ? r.average_lap / 10000 : 0,
+        _avg: r.average_lap > 0 ? r.average_lap / 10000 : 0,
       };
     }).sort((a, b) => a.pos - b.pos);
-    // iRacing JSON: interval er til bilen foran (1/10000 s) – summeres til avstand til leder
-    let cum = 0, broke = false;
-    rows.forEach((r, i) => {
-      if (/L$/.test(r.gap)) broke = true;
-      else if (i > 0 && !broke && r.gap) { cum += r._iv; r.gap = fmtGap(cum); }
-      delete r._iv;
-    });
     const w = rows.find((r) => !r.dq) || rows[0];
     const raceTime = w && w._avg > 0 && w.laps > 0 ? Math.round(w._avg * w.laps * 1000) / 1000 : null;
     rows.forEach((r) => delete r._avg);
@@ -547,6 +556,6 @@ const CORE = (() => {
   }
 
   return { defaultScale, norm, parseCSVText, parseCSV, parseJSON, parseFile, raceMismatch, computeRace, computeStandings, sdkCsv, carBonusStatus, carBonusOf, clubKey, clubsFrom, iratingFrom, raceKeys,
-           cslTemplate, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, decisionDrivers, decisionFor, protestPens, protestDeadline, responseStatus };
+           cslTemplate, fixGaps, fmtGap, fmtLap, fmtTime, secs, isDQ, protestDefaults, protestRules, RULE_OTHER, decisionPens, decisionDrivers, decisionFor, protestPens, protestDeadline, responseStatus };
 })();
 if (typeof module !== "undefined") module.exports = CORE;
