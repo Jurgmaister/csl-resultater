@@ -223,9 +223,27 @@ const DATA = (() => {
     err(error);
   }
 
+  /* ---- Hall of Fame (supabase/hall-of-fame.sql) ---- */
+  /** Oppsettet { public, aliases, flags }. false = ikke tilgjengelig (skjult for andre enn arrangører), null = tabellen finnes ikke ennå. */
+  async function hallConfig() {
+    const { data, error } = await sb.from("hall_config").select("public,aliases,flags").eq("id", 1);
+    if (missing(error)) return null;
+    err(error); return (data && data[0]) || false;
+  }
+  async function setHallConfig(patch) { const { error } = await sb.from("hall_config").update(patch).eq("id", 1); err(error); }
+  async function hallSeries() {
+    const { data, error } = await sb.from("hall_series").select("id,league_id,name,car,start_m,end_m,podium,races,sort");
+    err(error); return data || [];
+  }
+  async function saveHallSeries(id, row) {
+    const r = { ...row, updated_at: new Date().toISOString() };
+    const { error } = id ? await sb.from("hall_series").update(r).eq("id", id) : await sb.from("hall_series").insert(r); err(error);
+  }
+  async function deleteHallSeries(id) { const { error } = await sb.from("hall_series").delete().eq("id", id); err(error); }
+
   /** Sletter alle førerne i en liga (resultatene beholdes). */
   async function deleteAllDrivers(lid) { const { error } = await sb.from("drivers").delete().eq("league_id", lid); err(error); onWrite("drivers"); }
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
-  return { init, db, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadAllDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
+  return { init, db, hallConfig, setHallConfig, hallSeries, saveHallSeries, deleteHallSeries, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadAllDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
            loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, setStaffName, staffNames, sendReset, setPassword, createAccount, accounts };
 })();

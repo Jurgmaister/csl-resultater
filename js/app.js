@@ -57,6 +57,7 @@
     reloadT[table] = setTimeout(async () => {
       try {
         if (table === "drivers") S.allDrv = null;
+        if (S.hall) { S.hall.stale = true; if (S.tab === "hall" && table !== "leagues") needHall(); }
         if (table === "leagues") { S.leagues = await loadVisibleLeagues(); if (!league()) pickLeague(); else softRender(); }
         else if (S.lid && table === "drivers") { S.drivers = await DATA.loadDrivers(S.lid); softRender(); }
         else if (S.lid && table === "results") { S.results = await DATA.loadResults(S.lid); softRender(); }
@@ -76,6 +77,7 @@
     S.canWrite = S.session ? await DATA.isAdmin() : false;
     S.canSteward = S.session ? await DATA.isSteward() : false;
     S.admins = null; S.stewards = null; S.accounts = null; S.staff = null; S.dc = null; S.dIds = null; S.allDrv = null; S.allDrvFail = false;
+    S.hall = null; S.hed = null; S.hallCfg = await DATA.hallConfig().catch(() => null);
     if (!S.canWrite && ["import", "setup", "admin"].includes(S.tab)) S.tab = "standings";
     try { S.leagues = await loadVisibleLeagues(); if (!league()) { pickLeague(); return; } } catch (e) {}
     if (S.lid) { try { await loadProtestData(S.lid); } catch (e) {} }
@@ -87,7 +89,7 @@
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   const leagueSlug = (l) => (l && (l.slug || slugify(l.name))) || (l && l.id) || "";
   const findLeague = (v) => { v = String(v || "").toLowerCase(); return v ? S.leagues.find((l) => leagueSlug(l) === v || l.id === v) || null : null; };
-  const SIDE = { standings: "standings", kalender: "schedule", schedule: "schedule", resultater: "results", protester: "protests", forere: "drivers" };
+  const SIDE = { standings: "standings", kalender: "schedule", schedule: "schedule", resultater: "results", protester: "protests", forere: "drivers", "hall-of-fame": "hall" };
   const SIDE_OF = Object.fromEntries(Object.entries(SIDE).map(([k, v]) => [v, k]));
   function leagueUrl(l, side, sak) {
     const q = new URLSearchParams({ liga: leagueSlug(l) });
@@ -143,7 +145,7 @@
     try {
       const { data } = await sb.auth.getSession(); S.session = data.session;
       if (S.session) { S.canWrite = await DATA.isAdmin(); S.canSteward = await DATA.isSteward(); }
-      S.leagues = await loadVisibleLeagues();
+      [S.leagues, S.hallCfg] = await Promise.all([loadVisibleLeagues(), DATA.hallConfig().catch(() => null)]);
     } catch (e) { clearTimeout(slowT); S.ready = true; S.err = "Ligadataene kan ikke leses akkurat nå (" + (e.message || e.code) + ")."; render(); return; }
     clearTimeout(slowT); S.slow = false; S.ready = true;
     if (recovering && S.session) { S.login = true; S.loginMode = "newpw"; }
@@ -205,9 +207,10 @@
     if (S.err) { v.innerHTML = `<div class="empty"><h2>Noe gikk galt</h2><p class="muted">${esc(S.err)}</p></div>`; return; }
     if (!L || S.newLeague) { v.innerHTML = viewNewLeague(); return; }
     if (S.tab === "protests" && S.protestsLoaded && !protestTab(L)) S.tab = "standings";
-    const fn = { standings: viewStandings, schedule: viewSchedule, results: viewResults, protests: viewProtests, import: viewImport, drivers: viewDrivers, setup: viewSetup, admin: viewAdmin }[S.tab];
-    v.innerHTML = (L.hidden ? `<div class="status prov"><b>Skjult liga</b><span>${L.test ? "Testmiljø: bare arrangører og stewards ser denne ligaen." : "Bare arrangører ser denne ligaen."} Gjør den synlig under Oppsett liga → Serien → «Aktiv: synlig for alle».</span></div>` : "") + fn(L);
-    if (S.tab === "import") bindDrop();
+    if (S.tab === "hall" && !S.hallCfg) S.tab = "standings";
+    const fn = { hall: viewHall, standings: viewStandings, schedule: viewSchedule, results: viewResults, protests: viewProtests, import: viewImport, drivers: viewDrivers, setup: viewSetup, admin: viewAdmin }[S.tab];
+    v.innerHTML = (L.hidden && S.tab !== "hall" ? `<div class="status prov"><b>Skjult liga</b><span>${L.test ? "Testmiljø: bare arrangører og stewards ser denne ligaen." : "Bare arrangører ser denne ligaen."} Gjør den synlig under Oppsett liga → Serien → «Aktiv: synlig for alle».</span></div>` : "") + fn(L);
+    if (S.tab === "import" || S.tab === "hall") bindDrop();
     syncUrl();
   }
 
@@ -218,8 +221,9 @@
       ? `<label class="sr" for="leagueSel">Liga</label><select id="leagueSel" data-chg="league">${opts}</select>
          ${S.canWrite ? `<button class="btn ghost sm" data-act="newLeague">+ Ny liga</button>` : ""}` : "";
     const nOpen = L && protestsOn(L) ? S.protests.filter(isOpen).length : 0;
-    const tabs = [["schedule", "Schedule"], ["standings", "Standings"], ["results", "Resultater"], ["protests", "Protester" + (nOpen ? ` <span class="tabn">${nOpen}</span>` : "")], ["import", "Importer"], ["drivers", "Førere"], ["setup", "Oppsett liga"], ["admin", "Admin"]]
+    const tabs = [["schedule", "Schedule"], ["standings", "Standings"], ["results", "Resultater"], ["protests", "Protester" + (nOpen ? ` <span class="tabn">${nOpen}</span>` : "")], ["import", "Importer"], ["drivers", "Førere"], ["setup", "Oppsett liga"], ["admin", "Admin"], ["hall", "Hall of Fame"]]
       .filter(([k]) => S.canWrite || !["import", "setup", "admin"].includes(k))
+      .filter(([k]) => k !== "hall" || S.hallCfg)
       .filter(([k]) => k !== "protests" || (L && (protestTab(L) || (S.tab === "protests" && !S.protestsLoaded))));
     $("#tabs").innerHTML = L && !S.newLeague ? tabs.map(([k, t]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" aria-current="${S.tab === k ? "page" : "false"}">${t}</button>`).join("") : "";
     const em = S.session && S.session.user && S.session.user.email;
@@ -1214,7 +1218,7 @@
     const d = $("#drop"); if (!d) return;
     d.addEventListener("dragover", (e) => { e.preventDefault(); d.classList.add("over"); });
     d.addEventListener("dragleave", () => d.classList.remove("over"));
-    d.addEventListener("drop", (e) => { e.preventDefault(); d.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+    d.addEventListener("drop", (e) => { e.preventDefault(); d.classList.remove("over"); if (S.tab === "hall") { hedFiles([...e.dataTransfer.files]); return; } const f = e.dataTransfer.files[0]; if (f) readFile(f); });
   }
   function readFile(f) {
     const rd = new FileReader();
@@ -1414,6 +1418,191 @@
         : `<div class="empty"><h3>Ingen førere ennå</h3><p class="muted">Importer et løp, så legges førerne inn her automatisk.</p></div>`}`;
   }
 
+  /* ---------------- Hall of Fame (på tvers av ligaene) ---------------- */
+  /** Henter avsluttede sesonger, og resultatene fra ligaene som pågår. S.hall = { series, live, names }. */
+  function needHall() {
+    if (!S.hallCfg || S.hallLoading || (S.hall && !S.hall.stale)) return;
+    S.hallLoading = true;
+    if (S.hall) S.hall.stale = false;
+    (async () => {
+      const series = await DATA.hallSeries(), closed = new Set(series.map((s) => s.league_id).filter(Boolean));
+      const open = S.leagues.filter((l) => !l.hidden && l.hall !== false && !closed.has(l.id));
+      const live = await Promise.all(open.map(async (l) => {
+        const [r, d, p] = await Promise.all([DATA.loadResults(l.id), DATA.loadDrivers(l.id), DATA.loadProtests(l.id)]);
+        return HALL.liveSeries(l, r, d, p);
+      }));
+      const key = (s) => s.end_m + "|" + s.start_m + "|" + String(s.sort || 0).padStart(5, "0");
+      series.sort((a, b) => (key(a) < key(b) ? 1 : -1));
+      S.hall = { series, live, stale: !!(S.hall && S.hall.stale) };
+    })().catch((e) => { S.hall = { err: (e && e.message) || "ukjent feil" }; }).then(() => { S.hallLoading = false; softRender(); });
+  }
+  const hallAll = () => S.hall.live.concat(S.hall.series);
+  const hallName = (n) => HALL.resolver(S.hallCfg.aliases)(n);
+  /** Land per fører: lagret flagg, ellers flagget i resultatene fra ligaene som pågår. */
+  function hallFlags() {
+    const m = new Map(Object.entries(S.hallCfg.flags || {}));
+    (S.hall.live || []).forEach((s) => Object.entries(s.clubs).forEach(([k, c]) => { const n = CORE.norm(hallName(k)), code = HALL.codeOf(c); if (code && !m.get(n)) m.set(n, code); }));
+    return m;
+  }
+  const mdl = (i) => `<i class="md m${i}" role="img" aria-label="${i}. plass"></i>`;
+  const monthTxt = (m) => (m ? new Date(m + "-15T12:00:00").toLocaleDateString(I18N.locale, { month: "short", year: "numeric" }).replace(".", "") : "");
+  const periodTxt = (s) => [monthTxt(s.start_m), monthTxt(s.end_m)].filter((x, i, a) => x && a.indexOf(x) === i).join(" – ");
+  const HMODES = [["podium", "Hall of Fame"], ["races", "Race podiums"], ["series", "Sesonger"]];
+
+  function viewHall() {
+    if (S.hed && S.canWrite) return viewHallEdit();
+    needHall();
+    const mode = S.hallMode || "podium", H = S.hall;
+    const seg = `<div class="seg" role="group" aria-label="Visning">${HMODES.map(([k, t]) => `<button class="${mode === k ? "on" : ""}" data-act="hallMode" data-v="${k}" aria-pressed="${mode === k}">${t}</button>`).join("")}</div>`;
+    const head = (sub, tools) => `${S.canWrite && !S.hallCfg.public ? `<div class="status prov"><b>Ikke offentlig</b><span>Bare arrangører ser denne siden. Vis den for alle under Admin.</span></div>` : ""}
+      <div class="viewhead"><div><h2>${HMODES.find((x) => x[0] === mode)[1]}</h2><p class="muted">${sub}</p></div><div class="tools">${seg}${tools || ""}</div></div>`;
+    if (!H) return head("") + `<div class="empty"><div class="spin"></div><p>Henter…</p></div>`;
+    if (H.err) return head("") + `<div class="empty"><p class="muted">Kunne ikke hente Hall of Fame. Last siden på nytt.</p></div>`;
+    const exp = S.canWrite ? `<div class="exp">${[["pdf", "PDF"], ["png", "PNG"], ["xlsx", "Excel"]].map(([f, t]) => `<button class="btn sm" data-act="export" data-kind="hall-${mode}" data-fmt="${f}" ${S.busy ? "disabled" : ""}>${t}</button>`).join("")}</div>` : "";
+    if (mode === "series") return head(`${H.series.length} avsluttede sesonger. Trykk på en sesong for å se pallen i hvert løp.`, (S.canWrite ? `<button class="btn sm primary" data-act="hedNew">+ Legg til tidligere sesong</button>` : "") + exp) + hallAsk(hallAll()) + hallSeasons();
+    const all = hallAll(), rows = HALL.count(all, hallName, mode), flags = hallFlags(), q = CORE.norm(S.q);
+    const years = all.map((s) => (s.start_m || "").slice(0, 4)).filter(Boolean).sort();
+    const nRaces = all.reduce((n, s) => n + s.races.filter((r) => r.p.some((x) => x && x !== "-")).length, 0);
+    const sub = mode === "podium" ? `Sammenlagtpall i ${H.series.length} sesonger siden ${years[0] || ""}. Trykk på en fører for detaljer.` : `Pallplasser i ${nRaces} løp siden ${years[0] || ""}. Trykk på en fører for detaljer.`;
+    const body = rows.filter((r) => !q || r.key.includes(q)).map((r) => {
+      const open = S.hallOpen === mode + ":" + r.key;
+      return `<tr class="hfr ${open ? "open" : ""}"><td class="pos ${r.pos <= 3 ? "p" + r.pos : ""}">${r.pos}</td>
+        <td class="name"><button class="hfn" data-act="hallOpen" data-v="${esc(mode + ":" + r.key)}" aria-expanded="${open}">${HALL.flagSvg(flags.get(r.key)) || `<span class="fl"></span>`}<span data-notr>${esc(r.name)}</span></button></td>
+        ${r.v.map((x) => `<td class="num ${x ? "" : "zero"}">${x}</td>`).join("")}<td class="num tot">${r.tot}</td></tr>${open ? hallDetail(all, mode, r, flags) : ""}`;
+    }).join("");
+    return head(sub, `<input type="search" id="q" placeholder="Søk etter fører" value="${esc(S.q)}" data-inp="q" aria-label="Søk" />` + exp) + hallAsk(all)
+      + (body ? `<div class="tablewrap hfw"><table class="grid hf"><thead><tr><th class="pos">Pos</th><th>Fører</th><th class="num">${mdl(1)}</th><th class="num">${mdl(2)}</th><th class="num">${mdl(3)}</th><th class="num">Totalt</th></tr></thead><tbody>${body}</tbody></table></div>` : `<div class="empty"><p class="muted">Ingen treff.</p></div>`)
+      + hallMerged();
+  }
+  function hallDetail(all, mode, r, flags) {
+    const list = HALL.details(all, hallName, mode, r.key);
+    const items = list.map((d) => `<div>${mode === "podium" ? mdl(d.place) : ""}<span data-notr><b>${esc(d.s.name)}</b> <em>${esc([d.s.car, monthTxt(d.s.end_m)].filter(Boolean).join(" · "))}</em></span>${mode === "races" ? `<span class="hfv">${d.v.map((x, i) => (x ? `<span>${mdl(i + 1)}${x}</span>` : "")).join("")}</span>` : ""}</div>`).join("");
+    const nat = S.canWrite ? `<label class="hfnat"><span>Land</span> <select data-chg="hallFlag" data-key="${esc(r.key)}"><option value="">Ikke valgt</option>${Object.entries(HALL.NATIONS).map(([c, n]) => `<option value="${c}" ${flags.get(r.key) === c ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : "";
+    return `<tr class="hfx"><td colspan="6"><div class="hfg">${items}</div>${nat}</td></tr>`;
+  }
+  function hallSeasons() {
+    const H = S.hall, w = S.canWrite, cols = w ? 8 : 7;
+    const races = (s) => `<tr class="hfx"><td colspan="${cols}">${s.races.length ? `<div class="tablewrap short"><table class="grid"><thead><tr><th>Løp</th><th>Bane</th><th>${mdl(1)}</th><th>${mdl(2)}</th><th>${mdl(3)}</th></tr></thead><tbody data-notr>${s.races.map((r) => `<tr><td class="name">${esc(r.l)}</td><td class="muted">${esc(r.t || "")}</td>${[0, 1, 2].map((i) => `<td>${esc(r.p[i] ? hallName(r.p[i]) : "–")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="muted small">Ingen løp er registrert.</p>`}</td></tr>`;
+    const row = (s, id, podium, act) => { const open = S.hallOpen === "s:" + id;
+      return `<tr class="hfr ${open ? "open" : ""}"><td class="name"><button class="hfn" data-act="hallOpen" data-v="s:${esc(id)}" aria-expanded="${open}"><span data-notr>${esc(s.name)}</span></button></td><td data-notr>${esc(s.car || "")}</td><td data-notr>${esc(periodTxt(s))}</td>${podium}<td class="num">${s.races.length}</td>${w ? `<td class="act">${act}</td>` : ""}</tr>${open ? races(s) : ""}`; };
+    return `<div class="tablewrap"><table class="grid hfs"><thead><tr><th>Sesong</th><th>Bil</th><th>Periode</th><th>${mdl(1)}</th><th>${mdl(2)}</th><th>${mdl(3)}</th><th class="num">Løp</th>${w ? "<th></th>" : ""}</tr></thead><tbody>`
+      + H.live.map((s) => row(s, s.leagueId, `<td colspan="3"><span class="tag hfl">Pågår</span> <span class="muted small">${s.done} av ${s.total} løp er kjørt</span></td>`, `<button class="btn sm ghost" data-act="hedClose" data-id="${s.leagueId}" ${s.done ? "" : "disabled"}>Avslutt sesong</button>`)).join("")
+      + H.series.map((s) => row(s, s.id, [0, 1, 2].map((i) => `<td data-notr>${esc(s.podium[i] ? hallName(s.podium[i]) : "–")}</td>`).join(""), `<button class="btn sm ghost" data-act="hedEdit" data-id="${s.id}">Rediger</button>`)).join("")
+      + `</tbody></table></div>`;
+  }
+  /** Spørsmål til arrangører om to navn er samme fører. */
+  function hallAsk(series, max) {
+    if (!S.canWrite) return "";
+    const list = HALL.suggest(series, S.hallCfg.aliases); if (!list.length) return "";
+    return `<section class="panel hfask"><h3>Samme fører?</h3><p class="muted small">Navnene ligner. Svarer du ja, telles pallplassene sammen.</p>${list.slice(0, max || 6).map((x) => `<div class="hfq"><span data-notr><b>${esc(x.from)}</b> = <b>${esc(x.to)}</b></span><span class="acts"><button class="btn sm primary" data-act="hallSame" data-from="${esc(x.from)}" data-to="${esc(x.to)}">Ja, samme</button><button class="btn sm ghost" data-act="hallSame" data-from="${esc(x.from)}" data-to="${esc(x.from)}">Nei, to førere</button></span></div>`).join("")}</section>`;
+  }
+  const hallList = () => `<datalist id="hallNames">${[...new Set([...HALL.namesOf(hallAll()).values()].map((x) => hallName(x.name)))].sort((a, b) => a.localeCompare(b, "nb")).map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>`;
+  /** Navn som er slått sammen, og skjema for å slå sammen to til. Bare arrangører. */
+  function hallMerged() {
+    if (!S.canWrite) return "";
+    const names = HALL.namesOf(hallAll());
+    const list = Object.entries(S.hallCfg.aliases || {}).filter(([k, v]) => CORE.norm(v) !== k);
+    return `<section class="panel hfask"><h3>Navn som telles sammen</h3><p class="muted small">Bruk dette når en fører har byttet navn eller er skrevet ulikt.</p>
+      ${list.map(([k, v]) => `<div class="hfq"><span data-notr>${esc((names.get(k) || { name: k }).name)} → <b>${esc(v)}</b></span><button class="btn sm ghost" data-act="hallSplit" data-key="${esc(k)}">Del opp</button></div>`).join("")}
+      <form data-form="hallMerge" class="addrow">${hallList()}<input id="hmFrom" list="hallNames" placeholder="Navnet som skal bort" required aria-label="Navnet som skal bort" /><input id="hmTo" list="hallNames" placeholder="Navnet som skal stå" required aria-label="Navnet som skal stå" /><button class="btn" type="submit">Slå sammen</button></form></section>`;
+  }
+  async function saveHallCfg(patch, msg) {
+    const ok = await write(() => DATA.setHallConfig(patch), msg);
+    if (ok) Object.assign(S.hallCfg, patch);
+    render(); return ok;
+  }
+  async function setAlias(from, to, msg) {
+    const al = { ...(S.hallCfg.aliases || {}) }, f = CORE.norm(from), t = HALL.resolver(al)(to);
+    al[f] = t;
+    if (CORE.norm(t) !== f && al[CORE.norm(t)] && CORE.norm(al[CORE.norm(t)]) === f) delete al[CORE.norm(t)];
+    // Flagget følger med når bare det gamle navnet har et
+    const fl = S.hallCfg.flags || {}, patch = { aliases: al };
+    if (CORE.norm(t) !== f && fl[f] && !fl[CORE.norm(t)]) patch.flags = { ...fl, [CORE.norm(t)]: fl[f] };
+    const ok = await saveHallCfg(patch, msg);
+    if (ok && S.hed) { const D = S.hed; D.races.forEach((r) => (r.p = r.p.map((n) => (n ? hallName(n) : n)))); if (D.races.some((r) => r.rows) && !D.manual) hedFinal(); D.podium = D.podium.map((n) => (n ? hallName(n) : n)); render(); }
+    return ok;
+  }
+
+  /* Skjemaet for en sesong: ny fra filer, avslutning av en liga, eller redigering */
+  function openHed(x) { S.hed = { id: null, leagueId: null, name: "", car: "", start_m: "", end_m: "", podium: ["", "", ""], races: [], cls: "", files: [], errs: [], manual: false, ...x }; S.confirm = null; render(); window.scrollTo(0, 0); }
+  function hedFinal() { const D = S.hed; D.final = HALL.finalFrom(D.races, D.cls, hallName); D.podium = [0, 1, 2].map((i) => (D.final[i] ? D.final[i].name : "")); }
+  async function hedFiles(files) {
+    const D = S.hed; if (!D || !files.length) return;
+    D.errs = []; D.busy = true; render();
+    for (const f of files) {
+      try { D.files.push({ file: f.name, parsed: CORE.parseFile(f.name, await f.text()) }); }
+      catch (e) { D.errs.push(f.name + ": " + ((e && e.message) || "Filen kunne ikke leses.")); }
+    }
+    if (S.hed !== D) return;
+    const kept = D.races.filter((r) => !r.id), old = new Map(D.races.filter((r) => r.id).map((r) => [r.id, r]));
+    const fresh = HALL.labelRaces(HALL.racesFromFiles(D.files)).filter((r) => !(D.gone || []).includes(r.id));
+    fresh.forEach((r) => { const o = old.get(r.id); r.p = o ? o.p : HALL.top3(r.rows, D.cls, hallName); });
+    D.races = kept.concat(fresh);
+    if (!D.manual) hedFinal();
+    const ms = fresh.map((r) => HALL.month(r.date)).filter(Boolean).sort();
+    if (ms.length) { if (!D.start_m || ms[0] < D.start_m) D.start_m = ms[0]; if (!D.end_m || ms[ms.length - 1] > D.end_m) D.end_m = ms[ms.length - 1]; }
+    D.busy = false; render();
+  }
+  function viewHallEdit() {
+    const D = S.hed, cls = HALL.classesOf(D.races), conf = S.confirm === "hedDel";
+    const inp = (path, v, ph, list) => `<input value="${esc(v || "")}" data-chg="hed" data-f="${path}" placeholder="${ph || ""}" ${list ? `list="hallNames"` : ""} aria-label="${ph || ""}" />`;
+    const month = (f, t) => `<label class="fld"><span>${t}</span><input type="month" value="${esc(D[f])}" data-chg="hed" data-f="${f}" placeholder="2026-06" /></label>`;
+    const live = D.leagueId && !D.id;
+    const warn = live ? [D.done < D.total ? `<p class="warnt small">Bare ${D.done} av ${D.total} løp har resultat.</p>` : "", D.open ? `<p class="warnt small">${D.open} protester er ikke avgjort. Avgjør dem først, så straffene kommer med.</p>` : ""].join("") : "";
+    const sub = live ? "Kontroller pallen før du lagrer. Etterpå er sesongen låst, også om ligaen slettes." : D.id ? "Rett det som er feil, og lagre." : "Last opp resultatfilene, kontroller pallen og lagre.";
+    const races = D.races.map((r, i) => `<tr><td><input value="${esc(r.l)}" data-chg="hed" data-f="races.${i}.l" aria-label="Løp" /></td><td><input value="${esc(r.t || "")}" data-chg="hed" data-f="races.${i}.t" aria-label="Bane" /></td>${[0, 1, 2].map((j) => `<td><input value="${esc(r.p[j] || "")}" list="hallNames" data-chg="hed" data-f="races.${i}.p.${j}" aria-label="${j + 1}. plass" /></td>`).join("")}<td class="act"><button class="btn sm ghost" data-act="hedRmRace" data-i="${i}">Fjern</button></td></tr>`).join("");
+    const fin = (D.final || []).slice(0, 6).map((x, i) => `${i + 1}. ${x.name} (${fmtPts(x.total)})`).join(" · ");
+    return `${hallList()}<div class="viewhead"><div><h2>${live ? "Avslutt sesong" : D.id ? "Rediger sesong" : "Legg til tidligere sesong"}</h2><p class="muted">${sub}</p>${warn}</div>
+      <div class="tools"><button class="btn ghost" data-act="hedCancel">Avbryt</button><button class="btn primary" data-act="hedSave" ${D.busy ? "disabled" : ""}>Lagre sesongen</button></div></div>
+      <section class="panel"><div class="grid2"><label class="fld"><span>Navn</span>${inp("name", D.name, "S3 2026 CSL GT3")}</label><label class="fld"><span>Bil</span>${inp("car", D.car, "GT3")}</label>${month("start_m", "Start")}${month("end_m", "Slutt")}</div></section>
+      ${live ? "" : `<section class="panel"><h3>Resultatfiler</h3><label class="drop" id="drop"><b>Slipp alle resultatfilene her</b><span class="muted small">JSON eller CSV, flere om gangen. Eller trykk for å velge.</span><input type="file" multiple accept=".json,.csv,application/json,text/csv" data-chg="hedFiles" /></label>
+        ${D.busy ? `<p class="muted small">Leser filene…</p>` : ""}${D.errs.map((e) => `<p class="error small">${esc(e)}</p>`).join("")}
+        ${D.files.length ? `<p class="muted small">${D.files.length} filer er lest.</p>` : ""}
+        ${cls.length ? `<label class="fld"><span>Bilklasse</span><select data-chg="hedCls"><option value="">Alle klasser samlet</option>${cls.map((c) => `<option data-notr value="${c.id}" ${String(D.cls) === String(c.id) ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label><p class="muted small">Filene har flere bilklasser. Lag én sesong per klasse hvis de hadde hver sin tabell.</p>` : ""}</section>`}
+      ${hallAsk(S.hall ? hallAll().concat([{ podium: D.podium, races: D.races }]) : [], 12)}
+      <section class="panel"><h3>Sammenlagt</h3>${fin ? `<p class="muted small"><span>Forslag med standard CSL-poeng, uten straffer og strykninger:</span> <span data-notr>${esc(fin)}</span></p>` : ""}
+        <div class="hfp">${[0, 1, 2].map((i) => `<label class="fld"><span>${mdl(i + 1)} ${i + 1}. plass</span><input value="${esc(D.podium[i] || "")}" list="hallNames" data-chg="hed" data-f="podium.${i}" /></label>`).join("")}</div></section>
+      <section class="panel"><h3>Pallen i hvert løp</h3>${races ? `<div class="tablewrap"><table class="grid hfe"><thead><tr><th>Løp</th><th>Bane</th><th>${mdl(1)}</th><th>${mdl(2)}</th><th>${mdl(3)}</th><th></th></tr></thead><tbody>${races}</tbody></table></div>` : `<p class="muted small">Ingen løp er registrert.</p>`}
+        <div class="row"><button class="btn sm" data-act="hedAddRace">+ Legg til løp</button></div></section>
+      <div class="row"><button class="btn primary" data-act="hedSave" ${D.busy ? "disabled" : ""}>Lagre sesongen</button><button class="btn ghost" data-act="hedCancel">Avbryt</button>
+        ${D.id ? (conf ? `<span class="confirm"><span>${D.leagueId ? "Låse opp? Sesongen teller igjen fra ligaen, og sammenlagtpallen fjernes til du avslutter på nytt." : "Slette sesongen og pallplassene i den?"}</span> <button class="btn sm danger" data-act="hedDel">${D.leagueId ? "Lås opp" : "Slett"}</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn ghost" data-act="hedAskDel">${D.leagueId ? "Lås opp sesongen" : "Slett sesongen"}</button>`) : ""}</div>`;
+  }
+  async function saveHed() {
+    const D = S.hed; if (!D) return;
+    const t = (v) => String(v || "").trim(), p3 = (p) => [0, 1, 2].map((i) => t(p[i]));
+    if (!t(D.name)) return toast("Skriv navnet på sesongen.", "err");
+    if (!t(D.podium[0])) return toast("Fyll inn vinneren sammenlagt.", "err");
+    const bad = [["podium", D.podium], ...D.races.map((r) => [r.l, r.p])].find(([, p]) => { const k = p3(p).filter(Boolean).map((n) => CORE.norm(hallName(n))); return new Set(k).size < k.length; });
+    if (bad) return toast(bad[0] === "podium" ? "Samme fører står to ganger på sammenlagtpallen." : "Samme fører står to ganger på pallen i " + bad[0] + ".", "err");
+    for (const f of ["start_m", "end_m"]) if (D[f] && !/^\d{4}-\d{2}$/.test(D[f])) return toast("Skriv måneden som 2026-06.", "err");
+    const row = { name: t(D.name), car: t(D.car), start_m: D.start_m || "", end_m: D.end_m || "", podium: p3(D.podium), races: D.races.map((r) => ({ l: t(r.l), t: t(r.t), p: p3(r.p) })).filter((r) => r.p.some(Boolean)) };
+    if (D.leagueId) row.league_id = D.leagueId;
+    if (!D.id) row.sort = Math.max(0, ...S.hall.series.map((s) => s.sort || 0)) + 1;
+    D.busy = true; render();
+    const ok = await write(() => DATA.saveHallSeries(D.id, row), "Sesongen er lagret.");
+    D.busy = false;
+    if (!ok) { render(); return; }
+    // Ta vare på flaggene fra filene, for førere som ikke har et
+    const flags = { ...(S.hallCfg.flags || {}) }, n0 = Object.keys(flags).length;
+    const put = (name, c) => { const k = CORE.norm(hallName(name)), code = HALL.codeOf(c); if (code && !flags[k]) flags[k] = code; };
+    D.races.forEach((r) => (r.rows || []).forEach((x) => put(x.name, x.club)));
+    Object.entries(D.clubs || {}).forEach(([k, c]) => put(k, c));
+    if (Object.keys(flags).length > n0) await DATA.setHallConfig({ flags }).then(() => { S.hallCfg.flags = flags; }).catch(() => {});
+    S.hed = null; S.hall = null; S.hallMode = "series"; render(); window.scrollTo(0, 0);
+  }
+  /** Tabellmodell for eksport. Overskriftene er på engelsk, som de andre eksportene. */
+  function hallModel(mode) {
+    if (mode === "series") return { file: "CSL_Seasons", title: "CSL Seasons", sheet: "Seasons",
+      columns: [{ label: "Season", w: 250, align: "l", bold: true }, { label: "Car", w: 130, align: "l" }, { label: "Period", w: 150, align: "l" }, { label: "Winner", w: 190, align: "l", bold: true }, { label: "Runner up", w: 190, align: "l" }, { label: "Third place", w: 190, align: "l" }],
+      rows: S.hall.series.map((s) => [s.name, s.car, [s.start_m, s.end_m].filter(Boolean).join(" – "), ...[0, 1, 2].map((i) => (s.podium[i] ? hallName(s.podium[i]) : ""))]) };
+    const flags = hallFlags(), rows = HALL.count(hallAll(), hallName, mode), pod = mode === "podium";
+    const uri = (c) => { const s = HALL.flagSvg(c); return s ? "data:image/svg+xml," + encodeURIComponent(s) : ""; };
+    return { file: pod ? "CSL_Hall_of_Fame" : "CSL_Race_Podiums", title: pod ? "CSL Hall of Fame" : "CSL Race Podiums", sheet: pod ? "Hall of Fame" : "Race Podiums",
+      columns: [{ label: "Pos", w: 50, align: "c", bold: true }, { label: "Driver", w: 230, align: "l", bold: true }, { label: "Nat", w: 50, align: "c" }, { label: "1st", w: 52, align: "c" }, { label: "2nd", w: 52, align: "c" }, { label: "3rd", w: 52, align: "c" }, { label: "Total", w: 60, align: "c", bold: true }],
+      rows: rows.map((r) => [r.pos, r.name, (flags.get(r.key) || "").toUpperCase(), ...r.v, r.tot]),
+      styles: rows.map((r) => [{ rank: r.pos <= 3 ? r.pos : null }, {}, { img: uri(flags.get(r.key)) }, {}, {}, {}, {}]) };
+  }
+
   /* ---------------- oppsett ---------------- */
   function genPw() {
     const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", a = new Uint32Array(12); crypto.getRandomValues(a);
@@ -1459,7 +1648,7 @@
     return `<section class="panel"><h3>Discord-varsler</h3><p class="muted small">Poster i en Discord-kanal når en protest eller anke sendes inn, og ber motparten svare innen svarfristen. Lagres med en gang. Skjulte ligaer varsler ikke. Legg inn Discord-ID under Førere for å tagge førerne.</p>${body}</section>`;
   }
   function viewSetup(L) {
-    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", theme: L.theme || "csl", hidden: !!L.hidden, test: !!L.test, logo: L.logo || "", protests: CORE.protestDefaults(L.protests), raceday: L.raceday || [] })); S.draftFor = L.id; }
+    if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ hall: L.hall !== false, name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", theme: L.theme || "csl", hidden: !!L.hidden, test: !!L.test, logo: L.logo || "", protests: CORE.protestDefaults(L.protests), raceday: L.raceday || [] })); S.draftFor = L.id; }
     const D = S.draft;
     const conf = S.confirm === "delLeague";
     const P = D.protests;
@@ -1491,6 +1680,8 @@
         <p class="muted small">${D.hidden ? "<b>Ligaen er skjult.</b> Bare innloggede arrangører ser den" + (D.test ? ", og stewards fordi den er testmiljø" : "") + ". Andre ser den ikke i menyen, og lenker til den virker ikke." : "Ta bort haken for å skjule ligaen for alle andre enn arrangører, f.eks. mens den settes opp eller etter sesongen. Historikken beholdes."}</p>
         ${D.hidden ? `<label class="chk"><input type="checkbox" ${D.test ? "checked" : ""} data-dr="test" /> Testmiljø for stewards</label>
         <p class="muted small">Stewards ser ligaen og kan prøve protestsystemet i den. Ta bort haken for skjulte ligaer som bare skal ligge som historikk.</p>` : ""}
+        ${S.hallCfg ? `<label class="chk"><input type="checkbox" ${D.hall ? "checked" : ""} data-dr="hall" /> Teller i Hall of Fame og Race podiums</label>
+        <p class="muted small">Ta bort haken for testligaer. Skjulte ligaer teller aldri.</p>` : ""}
         <label class="fld"><span>Farger på eksport (PDF, PNG, Excel)</span><select data-dr="theme">${Object.entries(EXPORT.THEMES).map(([k, t]) => `<option value="${k}" ${(D.theme || "csl") === k ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select></label>
         ${(() => { const t = EXPORT.THEMES[D.theme] || EXPORT.THEMES.csl; return `<div class="thprev"><div style="background:${t.title};color:${t.titleInk}">${esc(D.name || "Serie")}</div><div style="background:${t.head};color:${t.headInk}">Pos · Driver · Points</div><div style="background:${t.rowA}">1 · …</div><div style="background:${t.rowB}">2 · …</div></div>`; })()}
         <label class="fld"><span>Navn (brukes i overskriftene på PDF og bilder)</span><input value="${esc(D.name)}" data-dr="name" maxlength="80" /></label>
@@ -1535,6 +1726,7 @@
       ${protestPanels}
       <h3 class="setgrp">Faresone</h3>
       <section class="panel danger"><h3>Slett liga</h3><p class="muted small">Sletter oppsett, førere og alle resultater for «${esc(L.name)}» for alle i gruppa.</p>
+        ${S.hallCfg && L.hall !== false && !L.hidden ? `<p class="muted small">Skal sesongen telle i Hall of Fame etterpå, må du avslutte den der først (Hall of Fame → Sesonger → «Avslutt sesong»).</p>` : ""}
         ${conf ? `<span class="confirm">Er du sikker? <button class="btn sm danger" data-act="delLeague">Slett ligaen</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDelLeague">Slett liga</button>`}</section>
       </div>`;
   }
@@ -1573,6 +1765,10 @@
         </form>
         <p class="muted small">Supabase sender bare noen få e-poster i timen med den innebygde e-posttjenesten, og e-posten kommer ikke alltid fram. Med midlertidig passord kan personen logge inn med en gang, og bytte passord ved å trykke på e-postadressen sin øverst.</p></section>
       ${stewPanel}
+      <section class="panel"><h3>Hall of Fame</h3>${S.hallCfg ? `
+        <label class="chk"><input type="checkbox" data-chg="hallPublic" ${S.hallCfg.public ? "checked" : ""} /> Vis Hall of Fame for alle</label>
+        <p class="muted small">${S.hallCfg.public ? "Alle som åpner nettsiden ser Hall of Fame, Race podiums og Sesonger." : "Bare innloggede arrangører ser siden. Sett på haken når den er klar for alle."}</p>`
+        : `<p class="muted small">Hall of Fame er ikke satt opp i databasen ennå. Kjør <code>supabase/hall-of-fame.sql</code> i Supabase og last siden på nytt.</p>`}</section>
       </div>`;
   }
   function setDraft(path, val) {
@@ -1592,6 +1788,11 @@
     const L = league(); if (!L || !S.dl || !S.canWrite) return;
     S.busy = fmt; render();
     try {
+      if (kind.startsWith("hall")) {
+        const m = hallModel(kind.slice(5)); m.theme = "hall";
+        await S.dl.save({ filename: m.file + "." + fmt, data: fmt === "png" ? await EXPORT.png(m, CSL_LOGO) : fmt === "pdf" ? await EXPORT.pdf([m], CSL_LOGO) : await EXPORT.xlsx([m]) });
+        toast("Filen er lastet ned."); return;
+      }
       const d2on = L.d2 && L.d2.enabled;
       const slug = (s) => String(s).normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "_");
       let models = [], name = slug(L.name);
@@ -1656,6 +1857,19 @@
     saveAllImport: () => saveAllImport(),
     saveClubsOnly: () => saveClubsOnly(),
     export: (b) => doExport(b.dataset.kind, b.dataset.fmt),
+    hallMode: (b) => { S.hallMode = b.dataset.v; S.hallOpen = null; render(); },
+    hallOpen: (b) => { S.hallOpen = S.hallOpen === b.dataset.v ? null : b.dataset.v; render(); },
+    hallSame: (b) => setAlias(b.dataset.from, b.dataset.to, "Svaret er lagret."),
+    hallSplit: (b) => { const al = { ...S.hallCfg.aliases }; al[b.dataset.key] = (HALL.namesOf(hallAll()).get(b.dataset.key) || { name: b.dataset.key }).name; saveHallCfg({ aliases: al }, "Navnene telles hver for seg igjen."); },
+    hedNew: () => openHed({}),
+    hedEdit: (b) => { const s = S.hall.series.find((x) => x.id === b.dataset.id); if (s) openHed(JSON.parse(JSON.stringify({ id: s.id, leagueId: s.league_id, name: s.name, car: s.car, start_m: s.start_m, end_m: s.end_m, podium: s.podium, races: s.races, manual: true }))); },
+    hedClose: (b) => { const s = S.hall.live.find((x) => x.leagueId === b.dataset.id); if (s) openHed(JSON.parse(JSON.stringify({ leagueId: s.leagueId, name: s.name, start_m: s.start_m, end_m: s.end_m, podium: s.final.map(hallName), races: s.races.map((r) => ({ ...r, p: r.p.map((n) => (n ? hallName(n) : n)) })), clubs: s.clubs, done: s.done, total: s.total, open: s.open, manual: true }))); },
+    hedCancel: () => { S.hed = null; S.confirm = null; render(); },
+    hedSave: () => saveHed(),
+    hedAddRace: () => { S.hed.races.push({ l: "", t: "", p: ["", "", ""] }); render(); },
+    hedRmRace: (b) => { const D = S.hed, r = D.races.splice(+b.dataset.i, 1)[0]; if (r && r.id) (D.gone = D.gone || []).push(r.id); if (!D.manual) hedFinal(); render(); },
+    hedAskDel: () => { S.confirm = "hedDel"; render(); },
+    hedDel: async () => { const D = S.hed; S.confirm = null; const ok = await write(() => DATA.deleteHallSeries(D.id), D.leagueId ? "Sesongen er låst opp." : "Sesongen er slettet."); if (ok) { S.hed = null; S.hall = null; } render(); },
     cancelConfirm: () => { S.confirm = null; render(); },
     askDelRes: () => { S.confirm = "delRes:" + S.sel; render(); },
     delRes: async () => { const L = league(); S.confirm = null; await write(() => S.db.doc("leagues/" + L.id + "/results/" + S.sel).delete(), "Resultatet er slettet."); render(); },
@@ -1799,7 +2013,7 @@
         const e = racedayEnd(rd, prog);
         if (e) rd.end = e; else if (rd.race) rd.end = rd.race;
       });
-      const patch = { raceday: prog, name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", slug: D.slug || "", theme: EXPORT.THEMES[D.theme] ? D.theme : "csl", hidden: !!D.hidden, test: !!D.hidden && !!D.test, logo: D.logo || "" };
+      const patch = { raceday: prog, name: D.name.trim(), races: D.races, rounds: D.rounds, scale: D.scale, d2: D.d2, bestOf: +D.bestOf || 0, carBonus: { enabled: !!D.carBonus.enabled, pts: Math.max(0, +D.carBonus.pts || 0), min: Math.max(0, parseInt(D.carBonus.min, 10) || 0), per: ["round", "race"].includes(D.carBonus.per) ? D.carBonus.per : "season" }, stStyle: ["A", "B", "C"].includes(D.stStyle) ? D.stStyle : "", slug: D.slug || "", theme: EXPORT.THEMES[D.theme] ? D.theme : "csl", hidden: !!D.hidden, hall: D.hall !== false, test: !!D.hidden && !!D.test, logo: D.logo || "" };
       if (D.protests) { if (!D.protests.kinds.length) D.protests.kinds = ["Annet"]; patch.protests = D.protests; }
       const ok = await write(() => S.db.doc("leagues/" + L.id).update(patch), "Oppsettet er lagret.");
       // Oppdater ligaen i minnet med en gang, ellers bygges skjemaet på nytt fra de gamle verdiene
@@ -1982,6 +2196,12 @@
       const ok = await write(() => ref.set({ ...base, name }), "Ligaen er opprettet.");
       if (ok) { S.leagues = await loadVisibleLeagues(); S.newLeague = false; S.tab = "setup"; selectLeague(ref.id); }
     }
+    if (f.dataset.form === "hallMerge") {
+      const from = $("#hmFrom").value.trim(), to = $("#hmTo").value.trim();
+      if (!HALL.namesOf(hallAll()).has(CORE.norm(from))) return toast("Fant ikke navnet «" + from + "» i historikken.", "err");
+      if (CORE.norm(hallName(from)) === CORE.norm(hallName(to))) return toast("Navnene telles allerede sammen.", "err");
+      await setAlias(from, to, "Navnene telles nå sammen."); return;
+    }
     if (f.dataset.form === "addDrv") {
       const name = $("#adName").value.trim(); if (!name) return;
       if (driverMap().has(CORE.norm(name))) return toast("Føreren finnes allerede.", "err");
@@ -2039,6 +2259,14 @@
     if (c === "impRound") { S.imp.round = +t.value; render(); }
     if (c === "impRace") { S.imp.race = t.value; const L = league(), i = L ? sessForRace(L, S.imp) : -1; if (i >= 0) S.imp.sess = i; render(); }
     if (c === "impSess") { S.imp.sess = +t.value; const L = league(), k = L ? raceForSess(L, S.imp) : null; if (k) S.imp.race = k; render(); }
+    if (c === "hedFiles") { hedFiles([...t.files]); return; }
+    if (c === "hed" && S.hed) {
+      const p = t.dataset.f.split("."); let o = S.hed; for (let i = 0; i < p.length - 1; i++) o = o[p[i]];
+      o[p[p.length - 1]] = t.value.trim(); if (p[0] === "podium") S.hed.manual = true; return;
+    }
+    if (c === "hedCls") { const D = S.hed; D.cls = t.value; D.races.forEach((r) => { if (r.rows) r.p = HALL.top3(r.rows, D.cls, hallName); }); D.manual = false; hedFinal(); render(); return; }
+    if (c === "hallFlag") { const flags = { ...(S.hallCfg.flags || {}) }; if (t.value) flags[t.dataset.key] = t.value; else delete flags[t.dataset.key]; await saveHallCfg({ flags }, "Landet er lagret."); return; }
+    if (c === "hallPublic") { const on = t.checked; await saveHallCfg({ public: on }, on ? "Hall of Fame er nå synlig for alle." : "Hall of Fame er skjult for andre enn arrangører."); return; }
     if (c === "file" && t.files[0]) readFile(t.files[0]);
     if (c === "raceTime") {
       const v = t.value.trim(); const sec = v ? CORE.secs(v) : null;

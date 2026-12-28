@@ -9,7 +9,9 @@ const EXPORT = (() => {
     pcup: { label: "P-Cup (blå / lilla)", title: "#00B0F0", titleInk: "#000000", head: "#7030A0", headInk: "#FFFFFF", rowA: "#DDEBF7", rowB: "#8EA9DB" },
     academy: { label: "Academy (grå / blå)", title: "#404040", titleInk: "#FFFFFF", head: "#8EA9DB", headInk: "#000000", rowA: "#D9E1F2", rowB: "#9BC2E6" },
   };
-  const themeOf = (m) => THEMES[m && m.theme] || THEMES.csl;
+  /* Hall of Fame har egne farger (blå / rød, som de gamle bildene) og kan ikke velges for en liga */
+  const HALL_THEME = { title: "#1F3F94", titleInk: "#FFFFFF", head: "#E30613", headInk: "#FFFFFF", rowA: "#FFFFFF", rowB: "#E3E9F6" };
+  const themeOf = (m) => (m && m.theme === "hall" ? HALL_THEME : THEMES[m && m.theme] || THEMES.csl);
   const LIBS = {
     pdf: "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
     xlsx: "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js",
@@ -47,6 +49,9 @@ const EXPORT = (() => {
     g.fillStyle = T.title; g.fillRect(0, 0, W, titleH);
     g.fillStyle = T.head; g.fillRect(0, titleH, W, grpH + lblH);
     const logo = await loadImg(logoSrc);
+    // flagg o.l. i celler (st.img = bildeadresse)
+    const cellImg = {};
+    for (const src of new Set((model.styles || []).flat().map((s) => s && s.img).filter(Boolean))) cellImg[src] = await loadImg(src);
     let logoW = 0;
     if (logo) {
       const lh = titleH + grpH - 6, lw = (logo.width / logo.height) * lh;
@@ -94,6 +99,7 @@ const EXPORT = (() => {
         if (st.fill) { g.fillStyle = st.fill; g.fillRect(xs[ci], y, cols[ci].w, rowH); }
         g.strokeStyle = C.white; g.lineWidth = 1; g.strokeRect(xs[ci] + 0.5, y + 0.5, cols[ci].w, rowH);
         const c = cols[ci];
+        if (st.img && cellImg[st.img]) { g.drawImage(cellImg[st.img], xs[ci] + (c.w - 22) / 2, y + (rowH - 16) / 2, 22, 16); return; }
         g.fillStyle = st.color || (st.muted ? C.muted : C.ink);
         g.font = `${st.muted ? "italic " : ""}${st.bold || c.bold ? 700 : 500} 13px ${F}`;
         g.textAlign = c.align === "l" ? "left" : c.align === "r" ? "right" : "center";

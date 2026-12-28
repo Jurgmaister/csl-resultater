@@ -343,6 +343,24 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 .formgrid{align-items:end}.formgrid>*{min-width:0}.formgrid select,.formgrid input{width:100%}
 @media (max-width:600px){.formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.formgrid .s2{grid-column:span 1}.formgrid .s4{grid-column:1/-1}.formbtns .btn{flex:1;justify-content:center;padding:12px}}
 @media (max-width:520px){.case{grid-template-columns:1fr}.filters .grow{margin-left:0;width:100%}.filters .grow .btn{flex:1;justify-content:center}}
+/* Hall of Fame */
+.fl{display:inline-block;width:22px;height:16px;border-radius:2px;flex:0 0 auto}
+svg.fl{box-shadow:0 0 0 1px rgba(0,0,0,.14)}
+.md{display:inline-block;width:15px;height:15px;border-radius:50%;vertical-align:-2px}
+.md.m1{background:#e9b824}.md.m2{background:#aeb4bd}.md.m3{background:#d0783c}
+.hfw{max-width:900px}.hf .num{width:64px}.hf td.zero{color:var(--muted);opacity:.55}
+.hfn{display:inline-flex;align-items:center;gap:9px;background:none;border:0;padding:3px 0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.hfn:hover{text-decoration:underline;text-underline-offset:3px}.hfn:focus-visible{outline:2px solid var(--d2);outline-offset:2px;border-radius:3px}
+.grid .hfx>td{background:var(--surface2)!important;white-space:normal;padding:10px 14px 12px}
+.hfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:5px 20px;font-size:13.5px}
+.hfg>div{display:flex;gap:8px;align-items:baseline}.hfg .md{width:11px;height:11px;flex:0 0 auto;vertical-align:-1px}.hfg em{font-style:normal;color:var(--muted)}
+.hfv{display:inline-flex;gap:9px;margin-left:auto;font-weight:600}.hfv .md{margin-right:4px}
+.hfnat{display:inline-flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}.hfnat select{padding:4px 8px;font-size:13px}
+.tag.hfl{background:var(--warn-soft);color:var(--warn)}
+.hfask{max-width:900px;margin-top:14px}.hfq{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line)}.hfq .acts{display:flex;gap:6px}
+.hfp{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.hfe td{padding:4px 5px}.hfe input{width:100%;min-width:120px;padding:5px 8px;font-size:14px}
+@media (max-width:700px){.hf .num{width:auto;padding-inline:5px}.hf .name{white-space:normal}}
 </style>
 </head>
 <body>
@@ -356,13 +374,14 @@ details summary{cursor:pointer;color:var(--muted);margin-top:6px}
 <main class="wrap" id="view"></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=2026-12-23c"></script>
+<script src="js/config.js?v=2026-12-28"></script>
 <script>const CSL_LOGO = "assets/csl-logo.jpg"; document.getElementById("brandLogo").src = CSL_LOGO;</script>
-<script src="js/release.js?v=2026-12-23c"></script>
-<script src="js/i18n.js?v=2026-12-23c"></script>
-<script src="js/core.js?v=2026-12-23c"></script>
-<script src="js/export.js?v=2026-12-23c"></script>
-<script src="js/data.js?v=2026-12-23c"></script>
-<script src="js/app.js?v=2026-12-23c"></script>
+<script src="js/release.js?v=2026-12-28"></script>
+<script src="js/i18n.js?v=2026-12-28"></script>
+<script src="js/core.js?v=2026-12-28"></script>
+<script src="js/hall.js?v=2026-12-28"></script>
+<script src="js/export.js?v=2026-12-28"></script>
+<script src="js/data.js?v=2026-12-28"></script>
+<script src="js/app.js?v=2026-12-28"></script>
 </body>
 </html>

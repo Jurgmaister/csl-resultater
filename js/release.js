@@ -3,6 +3,21 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.6", date: "2026-12-28",
+    no: [
+      "Ny fane: Hall of Fame, med sammenlagtpall, Race podiums og alle sesonger siden 2015. Trykk på en fører eller en sesong for detaljer.",
+      "Race podiums oppdateres når et løp importeres, med straffer fra protester. Når sesongen er ferdig, trykker en arrangør «Avslutt sesong» under Sesonger, og pallen kommer inn i Hall of Fame.",
+      "Tidligere sesonger kan legges til fra JSON- eller CSV-filer, flere om gangen.",
+      "Admin: velg om Hall of Fame skal vises for alle eller bare for arrangører. Oppsett liga: velg om ligaen skal telle.",
+    ],
+    en: [
+      "New tab: Hall of Fame, with championship podiums, Race podiums and all seasons since 2015. Click a driver or a season for details.",
+      "Race podiums update when a race is imported, including penalties from protests. When the season is over, an organiser clicks “Finish season” under Seasons, and the podium is added to the Hall of Fame.",
+      "Past seasons can be added from JSON or CSV files, several at once.",
+      "Admin: choose whether Hall of Fame is shown to everyone or only to organisers. League setup: choose whether the league counts.",
+    ],
+  },
+  {
     v: "1.5", date: "2026-12-23",
     no: ["Førerdatabase: under Førere kan arrangører velge «Førerdatabase» og se alle førere fra alle ligaer samlet. Discord-ID legges inn én gang per fører og gjelder i alle ligaer. Listen kan filtreres på dem som mangler ID."],
     en: ["Driver database: under Drivers, organisers can choose “Driver database” to see all drivers from all leagues in one place. The Discord ID is added once per driver and applies in all leagues. The list can be filtered to those without an ID."],
