@@ -214,5 +214,5 @@ const EXPORT = (() => {
     return "﻿" + lines.join("\r\n");
   }
 
-  return { draw, png, pdf, xlsx, csv, THEMES };
+  return { loadScript, draw, png, pdf, xlsx, csv, THEMES };
 })();

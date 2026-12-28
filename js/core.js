@@ -457,7 +457,7 @@ const CORE = (() => {
   /** Standardoppsett for protester (ligger i league.protests) */
   function protestDefaults(p) {
     return {
-      enabled: false, deadlineH: 48, responseH: 24, appealH: 48, perRound: 2, video: "req",
+      enabled: false, deadlineH: 48, responseH: 24, appealH: 48, perRound: 2, video: "req", upload: true,
       kinds: ["Kontakt / dytting", "Blokkering", "Utrygg retur til banen", "Ignorerte blått flagg", "Kutting / banegrenser", "Usportslig oppførsel", "Annet"],
       // Regler stewards velger i avgjørelsen (fra CSL-regelheftet). «99 Annet» legges alltid til (RULE_OTHER).
       rules: ["1.1 Code of Conduct", "1.2 Discord", "3.2 Qualifying", "3.3 First lap behavior", "3.4 Overtaking", "3.5 Braking zone",

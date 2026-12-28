@@ -13,6 +13,20 @@ const I18N = (() => {
   if (lang !== "en") lang = "no";
 
   const EN = {
+    // ---- opplastet video
+    "Lim inn lenke": "Paste link", "Last opp fil": "Upload file", "Velg videofil": "Choose a video file", "Lenke til video": "Link to video", "Laster opp video…": "Uploading video…",
+    "MP4, MOV eller WebM, maks {} MB. MP4 virker best. Klipp videoen så den bare viser hendelsen. Er den for stor, legg den på YouTube og lim inn lenken. Videoen slettes etter {} dager, men aldri før saken er ferdig behandlet.": "MP4, MOV or WebM, max {} MB. MP4 works best. Trim the video so it only shows the incident. If it is too big, put it on YouTube and paste the link. The video is deleted after {} days, but never before the case is finished.",
+    "Filen må være MP4, MOV eller WebM. Replayfiler fra iRacing kan ikke spilles av.": "The file must be MP4, MOV or WebM. iRacing replay files cannot be played.",
+    "Videoen er {}. Grensen er {} MB. Klipp den kortere, eller bruk en lenke.": "The video is {}. The limit is {} MB. Trim it, or use a link.",
+    "Videoen er for stor. Grensen er 50 MB.": "The video is too big. The limit is 50 MB.", "Videoen ble ikke tatt imot. Bruk en lenke i stedet.": "The video was not accepted. Use a link instead.",
+    "Fikk ikke lastet opp videoen. Sjekk nettforbindelsen og prøv igjen.": "Could not upload the video. Check your connection and try again.", "Velg en videofil.": "Choose a video file.",
+    "Videoen er slettet for å frigjøre plass.": "The video has been deleted to free up space.", "Videoen er slettet.": "Video deleted.", "{} videoer er slettet.": "{} videos deleted.",
+    "Førere kan laste opp video som fil (maks 50 MB)": "Drivers can upload video as a file (max 50 MB)",
+    "Videoer eldre enn {} dager slettes automatisk når en arrangør er innlogget på siden. Er saken ikke avgjort, eller kan den fortsatt ankes, blir videoen liggende til den er ferdig.": "Videos older than {} days are deleted automatically when an organiser is logged in on the site. If the case is undecided, or can still be appealed, the video is kept until it is finished.",
+    "Opplastede videoer": "Uploaded videos", "Videoer førere har lastet opp i protester, i alle ligaer. Når plassen er brukt opp, kan førere bare legge ved lenker til dere har slettet noe.": "Videos drivers have uploaded in protests, in all leagues. When the space is used up, drivers can only attach links until you delete something.",
+    "{} av {} MB er brukt": "{} of {} MB used", "Slett {} videoer i ferdige saker ({})": "Delete {} videos in finished cases ({})", "Slette for godt? Sakene beholdes, men uten video.": "Delete permanently? The cases are kept, but without video.", "Slette for godt?": "Delete permanently?",
+    "Uten sak": "No case", "Se": "View", "Ingen videoer er lastet opp.": "No videos have been uploaded.", "Kunne ikke hente videoene. Last siden på nytt.": "Could not load the videos. Reload the page.",
+    "Opplasting av video er ikke satt opp i databasen ennå. Kjør": "Video upload is not set up in the database yet. Run",
     // ---- Hall of Fame
     "Hall of Fame": "Hall of Fame", "Race podiums": "Race podiums", "Sesonger": "Seasons", "Sesong": "Season", "Periode": "Period", "Land": "Country", "Ikke valgt": "Not set", "Pågår": "In progress",
     "Sammenlagtpall i {} sesonger siden {}. Trykk på en fører for detaljer.": "Championship podiums in {} seasons since {}. Click a driver for details.",
@@ -170,6 +184,7 @@ const I18N = (() => {
     "Replay-tid (valgfritt)": "Replay time (optional)", "Påkrevd": "Required", "Valgfri": "Optional", "f.eks. 12": "e.g. 12",
     "Protester igjen i runden:": "Protests left this round:", "Protester igjen i runden: {}": "Protests left this round: {}", "({} har {} igjen i runden)": "({} has {} left this round)",
     "Du trenger ikke å logge inn. En protest eller anke koster én av førerens {} protester for runden. Svar på saker er gratis. En protest som fører fram, gis tilbake. Video legges ved som lenke (YouTube, Streamable, Google Drive e.l.).": "You do not need to log in. A protest or appeal costs one of the driver's {} protests for the round. Replies to cases are free. A protest that is upheld is given back. Video is attached as a link (YouTube, Streamable, Google Drive etc.).",
+    "Du trenger ikke å logge inn. En protest eller anke koster én av førerens {} protester for runden. Svar på saker er gratis. En protest som fører fram, gis tilbake. Video legges ved som lenke (YouTube, Streamable, Google Drive e.l.) eller lastes opp som fil.": "You do not need to log in. A protest or appeal costs one of the driver's {} protests for the round. Replies to cases are free. A protest that is upheld is given back. Video is attached as a link (YouTube, Streamable, Google Drive etc.) or uploaded as a file.",
     "Hver fører har {} protester per runde. En protest som fører fram, gis tilbake.": "Each driver has {} protests per round. A protest that is upheld is given back.",
     "Protesten er sendt inn som sak #{}.": "The protest has been filed as case #{}.", "Protesten er sendt inn som sak #{}": "The protest has been filed as case #{}",
     "Protestfristen er ikke ute ennå.": "The protest deadline has not passed yet.",

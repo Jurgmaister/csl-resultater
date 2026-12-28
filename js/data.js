@@ -137,6 +137,53 @@ const DATA = (() => {
   async function protestReply(pid, driverId, kind, text, video) {
     const { error } = await sb.rpc("protest_reply", { p_protest: pid, p_driver: driverId, p_kind: kind, p_text: text, p_video: video || "" }); err(error); onWrite("protests");
   }
+  /* ---- opplastet video (supabase/video.sql) ---- */
+  const VBUCKET = "protest-video", VTYPES = { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
+  /** Filtypen som «mp4», «webm» eller «mov», "" hvis filen ikke kan lastes opp. */
+  const videoExt = (file) => { const m = String(file.name || "").toLowerCase().match(/\.([a-z0-9]+)$/); const e = m && VTYPES[m[1]] ? m[1] : ""; return e === "m4v" ? "mp4" : e; };
+  /** Kan det lastes opp video i ligaen? false også når video.sql ikke er kjørt. */
+  async function videoOk(lid) { const { data, error } = await sb.rpc("protest_upload_ok", { p_league: lid }); return !error && data === true; }
+  /** Laster opp i deler på 6 MB med nye forsøk hvis nettet faller ut. Gir { promise → adresse, abort }. */
+  function uploadVideo(tus, base, key, lid, file, onPct) {
+    let up = null, stop = null, aborted = false;
+    const promise = (async () => {
+      const ext = videoExt(file), name = lid + "/" + uuid() + "." + ext;
+      const { data } = await sb.auth.getSession();
+      if (aborted) throw Object.assign(new Error("avbrutt"), { aborted: true });
+      await new Promise((res, rej) => {
+        stop = () => rej(Object.assign(new Error("avbrutt"), { aborted: true }));
+        up = new tus.Upload(file, {
+          endpoint: base + "/storage/v1/upload/resumable", retryDelays: [0, 2000, 5000, 10000], chunkSize: 6 * 1024 * 1024,
+          headers: { apikey: key, authorization: "Bearer " + ((data && data.session && data.session.access_token) || key), "x-upsert": "false" },
+          uploadDataDuringCreation: true, storeFingerprintForResuming: false,
+          metadata: { bucketName: VBUCKET, objectName: name, contentType: VTYPES[ext], cacheControl: "31536000" },
+          onProgress: (a, b) => onPct(b ? Math.floor((a / b) * 100) : 0), onSuccess: res,
+          onError: (e) => {
+            const st = e && e.originalResponse && e.originalResponse.getStatus();
+            rej(new Error(st === 413 ? "Videoen er for stor. Grensen er 50 MB." : st === 400 || st === 401 || st === 403 ? "Videoen ble ikke tatt imot. Bruk en lenke i stedet." : "Fikk ikke lastet opp videoen. Sjekk nettforbindelsen og prøv igjen."));
+          },
+        });
+        up.start();
+      });
+      return sb.storage.from(VBUCKET).getPublicUrl(name).data.publicUrl;
+    })();
+    return { promise, abort: () => { aborted = true; if (up) up.abort(true).catch(() => {}); if (stop) stop(); } };
+  }
+  /** Filnavnet i bøtten for en opplastet video, "" for andre lenker. */
+  const videoName = (url) => { const m = String(url || "").match(/\/storage\/v1\/object\/public\/protest-video\/([0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:mp4|webm|mov))$/); return m ? m[1] : ""; };
+  /** Alle opplastede videoer (bare arrangører). null hvis video.sql ikke er kjørt. */
+  async function listVideos() { const { data, error } = await sb.rpc("protest_videos"); if (missing(error)) return null; err(error); return data || []; }
+  /** Sletter filene. Saker som viste dem, får «slettet» i stedet for lenken. */
+  async function deleteVideos(names) {
+    for (let i = 0; i < names.length; i += 100) {
+      const part = names.slice(i, i + 100);
+      const { data, error } = await sb.storage.from(VBUCKET).remove(part); if (error) throw new Error(error.message);
+      if (!data || !data.length) throw new Error("Videoen ble ikke slettet.");
+      const urls = part.map((n) => sb.storage.from(VBUCKET).getPublicUrl(n).data.publicUrl);
+      for (const t of ["protests", "protest_events"]) { const { error: e } = await sb.from(t).update({ video: "slettet" }).in("video", urls); err(e); }
+    }
+    onWrite("protests");
+  }
   async function deleteProtest(id) { const { error } = await sb.from("protests").delete().eq("id", id); err(error); onWrite("protests"); }
   async function updateProtest(id, patch) {
     const { error } = await sb.from("protests").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id); err(error); onWrite("protests");
@@ -244,6 +291,6 @@ const DATA = (() => {
   /** Sletter alle førerne i en liga (resultatene beholdes). */
   async function deleteAllDrivers(lid) { const { error } = await sb.from("drivers").delete().eq("league_id", lid); err(error); onWrite("drivers"); }
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
-  return { init, db, hallConfig, setHallConfig, hallSeries, saveHallSeries, deleteHallSeries, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadAllDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
+  return { init, db, videoOk, videoExt, uploadVideo, videoName, listVideos, deleteVideos, hallConfig, setHallConfig, hallSeries, saveHallSeries, deleteHallSeries, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadAllDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
            loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, setStaffName, staffNames, sendReset, setPassword, createAccount, accounts };
 })();

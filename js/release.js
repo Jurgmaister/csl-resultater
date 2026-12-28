@@ -3,6 +3,23 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.8", date: "2026-12-28",
+    no: [
+      "Protester: video kan nå lastes opp som fil i tillegg til lenke, både i protester, svar og anker. MP4, MOV eller WebM, maks 50 MB per fil. Opplastede videoer spilles av rett i saken.",
+      "Admin → Opplastede videoer: se hvor mye plass som er brukt (900 MB til sammen), og slett videoer i ferdige saker.",
+      "Opplastede videoer eldre enn 14 dager slettes automatisk. Videoer i saker som ikke er ferdig behandlet, blir liggende til saken er ferdig.",
+      "Oppsett liga → Protester: opplasting av fil kan slås av for ligaen. Lenker virker som før.",
+      "Hall of Fame: tittelen, valgene, søket og eksportknappene står fast øverst når du blar (ikke på mobil).",
+    ],
+    en: [
+      "Protests: video can now be uploaded as a file as well as linked, in protests, replies and appeals. MP4, MOV or WebM, max 50 MB per file. Uploaded videos play directly in the case.",
+      "Admin → Uploaded videos: see how much space is used (900 MB in total), and delete videos in finished cases.",
+      "Uploaded videos older than 14 days are deleted automatically. Videos in unfinished cases are kept until the case is finished.",
+      "League setup → Protests: file upload can be turned off for the league. Links work as before.",
+      "Hall of Fame: the title, view buttons, search and export buttons stay at the top when you scroll (not on phones).",
+    ],
+  },
+  {
     v: "1.7", date: "2026-12-28",
     no: ["Overskriften i tabellene (plass, fører og så videre) står nå fast øverst når du blar nedover, i Hall of Fame, standings, resultater og førerlister."],
     en: ["The table header (position, driver and so on) now stays visible at the top when you scroll down, in Hall of Fame, standings, results and driver lists."],

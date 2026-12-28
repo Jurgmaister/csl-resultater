@@ -36,6 +36,7 @@ siste først når noen eksporterer.
 | `supabase/skjult-liga.sql` | Skjult liga (`leagues.config.hidden`): bare arrangører kan lese (stewards også når `config.test`, «Testmiljø for stewards») ligaen og førere, resultater og protester i den (samme innhold som nederst i `schema.sql`) |
 | `supabase/discord.sql` | Discord-varsel ved ny protest og anke: `discord_hooks` (webhook per liga), `discord_ids` (Discord-ID per førernavn, felles for alle ligaer), utløsere på `protests`/`protest_events` som poster med `pg_net`, `discord_test()`/`discord_result()` (samme innhold som nederst i `schema.sql`) |
 | `supabase/hall-of-fame.sql` | Hall of Fame: `hall_series` og `hall_config` (samme innhold som nederst i `schema.sql`). Historikken 2015–2026 ble lagt inn med en egen fil som ikke ligger i repoet |
+| `supabase/video.sql` | Opplasting av video i protester: bøtten `protest-video` i Supabase Storage, regler, `protest_upload_ok()` og `protest_videos()` (samme innhold som nederst i `schema.sql`) |
 
 Lenke per liga: `?liga=<lenkenavn>&side=schedule|standings|resultater|protester|forere|hall-of-fame&sak=<nr>` (`#protest` åpner skjemaet). Lenkenavn = `leagues.config.slug`, ellers laget av navnet (`slugify`); adresselinjen holdes i takt med liga/fane/sak (`syncUrl`). Lenkene vises under Oppsett liga.
 
@@ -65,6 +66,9 @@ Avgjørelsen er lik for alle, men stewards krysser av hvem den gjelder: `decisio
 (`by_driver` null, `by_name` = navnet), skrevet rett i tabellen med `DATA.stewardProtest`, uten kvote og frist.
 «Behandle saken»: hver steward legger inn sin vurdering som privat hendelse `kind: "assess"` (`text` = JSON `{sum, sug, pen, comment}`); siste per steward siden siste avgjørelse/gjenåpning/anke vises i saken og i «Avgjør sak». Utkast til avgjørelse: «Lagre utkast» skriver en privat hendelse `kind: "draft"` med `text` = JSON `{sum, d}` (hele skjemaet, også internt notat); siste utkast etter siste avgjørelse/gjenåpning/anke fylles inn i skjemaet. Ingen frist for å publisere. Navn: utad står det «Stewards»; internt viser sakshistorikken «Steward · Navn» ut fra `protest_events.user_id` og `staff_names()`.
 Discord-varsler: webhook-adressen er hemmelig og ligger bare i `discord_hooks` (kun arrangører), aldri i `leagues.config` (alle kan lese den) eller i koden. Slås på under Oppsett liga. Meldingen lages i SQL (`discord_protest`); svarfrist og hvem som skal svare må følge `CORE.responseStatus`. Feil i varselet stopper aldri protesten. Skjulte ligaer varsler ikke. Discord-ID-ene vedlikeholdes i «Førerdatabase» under Førere (`viewDriverDb`, bare arrangører): alle førere på tvers av ligaene, én rad per navn (`CORE.norm`), hentet med `DATA.loadAllDrivers`.
+Opplastet video: førere (uten innlogging) kan laste opp MP4/MOV/WebM, maks 50 MB (grensen på gratisplanen), med tus-js-client (`DATA.uploadVideo`) til `protest-video/{liga}/{uuid}.{type}` når de sender skjemaet. Adressen lagres i det
+vanlige feltet `video`. `protest_upload_ok` stopper opplasting når ligaen har `protests.upload` = false, 900 MB er brukt eller 20 videoer er lastet opp siste time; svarer den nei (eller mangler), viser skjemaet bare lenke. Slettes en video
+under Admin, står det «slettet» i `video`. Videoer eldre enn 14 dager i ferdige saker (`done` i `protest_videos()`) slettes automatisk av `purgeVideos` når en arrangør åpner siden innlogget. Filer må slettes via Storage-API-et, aldri med SQL. Gratisplanen har 5 GB trafikk i måneden, så spilleren henter bare metadata før noen trykker play.
 Hall of Fame (fanen `hall`, `viewHall` i app.js) gjelder på tvers av ligaene. `hall_series` = én rad per avsluttet sesong (`podium`, `races` `[{l, t, p}]`), låst også om ligaen slettes.
 Ligaer uten rad i `hall_series` regnes ut fra resultatene hver gang siden åpnes, og teller bare i Race podiums til en arrangør trykker «Avslutt sesong». Skjulte ligaer og ligaer med `leagues.config.hall` = false teller ikke.
 Bare totalpallen teller, ikke Division 2. Rekkefølge: flest 1.-plasser, så 2., så 3.; helt like deler plass. `hall_config` (én rad): `public` (valget under Admin; uten det kan bare arrangører lese, også i databasen),
@@ -106,7 +110,7 @@ Fargetema på eksportene velges per liga (`leagues.config.theme`, `EXPORT.THEMES
 logo til venstre, gull/sølv/bronse for 1./2./3. plass i hvert løp. Selve nettsiden bruker alltid lyst tema
 (`data-theme="light"` på `<html>`, uansett nettleserens innstilling; de mørke fargetokenene ligger der fortsatt) i Barlow / Barlow Condensed.
 
-Tabelloverskrifter står fast ved blaing: `fitTables` i app.js gir `.tablewrap` klassen `fit` (får plass i bredden, følger siden under toppmenyen, `--hdr`) eller `box` (for bred, blar i egen ramme).
+Tabelloverskrifter står fast ved blaing: `fitTables` i app.js gir `.tablewrap` klassen `fit` (får plass i bredden, følger siden under toppmenyen, `--hdr`) eller `box` (for bred, blar i egen ramme). `.viewhead.stick` (Hall of Fame) står også fast fra 700 px bredde; høyden ligger i `--stk`.
 
 ## Arbeidsflyt
 
