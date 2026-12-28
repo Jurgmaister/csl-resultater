@@ -1705,19 +1705,23 @@
   /** Discord-varsler per liga. Lagres i egen tabell med en gang (ikke i oppsettet, som alle kan lese). */
   function discordPanel(L) {
     if (!S.dc || S.dc.lid !== L.id) {
-      const dc = S.dc = { lid: L.id, hook: undefined };
-      DATA.discordHook(L.id).then((h) => { dc.hook = h; }).catch(() => { dc.hook = undefined; dc.fail = true; }).then(() => softRender());
+      const dc = S.dc = { lid: L.id, hook: undefined, st: undefined };
+      Promise.all([DATA.discordHook(L.id), DATA.discordHook(L.id, true)]).then(([a, b]) => { dc.hook = a; dc.st = b; }).catch(() => { dc.fail = true; }).then(() => softRender());
     }
     const dc = S.dc;
+    const sql = (t) => `<p class="muted small"><span>${t}</span> <code>supabase/discord.sql</code> i Supabase (SQL Editor → New query → lim inn → Run), og last siden på nytt.</p>`;
+    // k = "hook" (førernes kanal) eller "st" (stewardenes kanal)
+    const one = (k) => dc[k] ? `<p><span class="badge nfa">Varsler er på</span></p>
+        <div class="row"><button class="btn sm" data-act="dcTest" data-v="${k}" ${dc.busy ? "disabled" : ""}>${dc.busy === k ? "Sender…" : "Send testmelding"}</button>${S.confirm === "dcOff:" + k ? `<span class="confirm">Slå av varsler? <button class="btn sm danger" data-act="dcOff" data-v="${k}">Slå av</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDcOff" data-v="${k}">Slå av varsler</button>`}</div>`
+      : `<label class="fld"><span>Webhook-adresse</span><input id="dcUrl-${k}" type="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="https://discord.com/api/webhooks/…" /></label>
+        <div class="row"><button class="btn sm primary" data-act="dcSave" data-v="${k}">Slå på varsler</button></div>`;
     const body = dc.fail ? `<p class="error">Kunne ikke hente Discord-oppsettet. Last siden på nytt.</p>`
       : dc.hook === undefined ? `<p class="muted small">Henter…</p>`
-      : dc.hook === null ? `<p class="muted small">Discord-varsler er ikke satt opp i databasen ennå. Kjør <code>supabase/discord.sql</code> i Supabase (SQL Editor → New query → lim inn → Run), og last siden på nytt.</p>`
-      : dc.hook ? `<p><span class="badge nfa">Varsler er på</span></p>
-        <div class="row"><button class="btn sm" data-act="dcTest" ${dc.busy ? "disabled" : ""}>${dc.busy ? "Sender…" : "Send testmelding"}</button>${S.confirm === "dcOff" ? `<span class="confirm">Slå av varsler? <button class="btn sm danger" data-act="dcOff">Slå av</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDcOff">Slå av varsler</button>`}</div>`
-      : `<label class="fld"><span>Webhook-adresse</span><input id="dcUrl" type="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="https://discord.com/api/webhooks/…" /></label>
-        <div class="row"><button class="btn sm primary" data-act="dcSave">Slå på varsler</button></div>
-        <p class="muted small">I Discord: Rediger kanal → Integrasjoner → Webhooks → Ny webhook → Kopier URL. Den som har adressen, kan poste i kanalen, så ikke del den. Bare arrangører kan lese den her.</p>`;
-    return `<section class="panel"><h3>Discord-varsler</h3><p class="muted small">Poster i en Discord-kanal når en protest eller anke sendes inn, og ber motparten svare innen svarfristen. Lagres med en gang. Skjulte ligaer varsler ikke. Legg inn Discord-ID under Førere for å tagge førerne.</p>${body}</section>`;
+      : dc.hook === null ? sql("Discord-varsler er ikke satt opp i databasen ennå. Kjør")
+      : `<h4 class="dch">Kanal for førerne</h4><p class="muted small">Tagger motparten og ber om svar innen svarfristen. Legg inn Discord-ID under Førere for å tagge førerne.</p>${one("hook")}
+        <h4 class="dch">Kanal for stewards</h4><p class="muted small">Får de samme varslene, uten tagging. Samme webhook kan brukes i alle ligaene.</p>${dc.st === null ? sql("Kanalen for stewards er ikke satt opp i databasen ennå. Kjør") : one("st")}
+        ${dc.hook && dc.st ? "" : `<p class="muted small">I Discord: Rediger kanal → Integrasjoner → Webhooks → Ny webhook → Kopier URL. Den som har adressen, kan poste i kanalen, så ikke del den. Bare arrangører kan lese den her.</p>`}`;
+    return `<section class="panel"><h3>Discord-varsler</h3><p class="muted small">Poster i Discord når en protest eller anke sendes inn. Lagres med en gang. Skjulte ligaer varsler ikke.</p>${body}</section>`;
   }
   function viewSetup(L) {
     if (!S.draft || S.draftFor !== L.id) { S.draft = JSON.parse(JSON.stringify({ hall: L.hall !== false, name: L.name, races: L.races, rounds: L.rounds, scale: L.scale, d2: L.d2 || { enabled: false, name: "Division 2", ownPoints: true }, bestOf: L.bestOf || 0, carBonus: { enabled: false, pts: 2, min: 0, per: "season", ...(L.carBonus || {}) }, stStyle: L.stStyle || "", slug: L.slug || "", theme: L.theme || "csl", hidden: !!L.hidden, test: !!L.test, logo: L.logo || "", protests: CORE.protestDefaults(L.protests), raceday: L.raceday || [] })); S.draftFor = L.id; }
@@ -1977,25 +1981,26 @@
     delRes: async () => { const L = league(); S.confirm = null; await write(() => S.db.doc("leagues/" + L.id + "/results/" + S.sel).delete(), "Resultatet er slettet."); render(); },
     askDelDrv: (b) => { S.confirm = "delDrv:" + b.dataset.id; render(); },
     drvMode: (b) => { S.drvAll = b.dataset.v === "all"; S.allDrv = null; S.allDrvFail = false; S.confirm = null; render(); },
-    askDcOff: () => { S.confirm = "dcOff"; render(); },
-    dcSave: async () => {
-      const L = league(), url = $("#dcUrl").value.trim().replace(/\?.*$/, "").replace(/\/$/, "");
+    askDcOff: (b) => { S.confirm = "dcOff:" + b.dataset.v; render(); },
+    dcSave: async (b) => {
+      const k = b.dataset.v, L = league(), url = $("#dcUrl-" + k).value.trim().replace(/\?.*$/, "").replace(/\/$/, "");
       if (!/^https:\/\/((ptb|canary)\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(url)) return toast("Lim inn hele webhook-adressen fra Discord. Den begynner med https://discord.com/api/webhooks/", "err");
-      const ok = await write(() => DATA.setDiscordHook(L.id, url), "Discord-varsler er slått på. Send en testmelding for å sjekke.");
-      if (ok && S.dc && S.dc.lid === L.id) S.dc.hook = url;
+      if (S.dc && S.dc[k === "st" ? "hook" : "st"] === url) return toast("Denne webhooken er alt i bruk for den andre kanalen. Lag en ny webhook i riktig kanal.", "err");
+      const ok = await write(() => DATA.setDiscordHook(L.id, url, k === "st"), "Discord-varsler er slått på. Send en testmelding for å sjekke.");
+      if (ok && S.dc && S.dc.lid === L.id) S.dc[k] = url;
       render();
     },
-    dcOff: async () => {
-      const L = league(); S.confirm = null;
-      const ok = await write(() => DATA.setDiscordHook(L.id, ""), "Discord-varsler er slått av.");
-      if (ok && S.dc && S.dc.lid === L.id) S.dc.hook = "";
+    dcOff: async (b) => {
+      const k = b.dataset.v, L = league(); S.confirm = null;
+      const ok = await write(() => DATA.setDiscordHook(L.id, "", k === "st"), "Discord-varsler er slått av.");
+      if (ok && S.dc && S.dc.lid === L.id) S.dc[k] = "";
       render();
     },
-    dcTest: async () => {
-      const L = league(), dc = S.dc; if (!dc || dc.busy) return;
-      dc.busy = true; render();
+    dcTest: async (b) => {
+      const k = b.dataset.v, L = league(), dc = S.dc; if (!dc || dc.busy) return;
+      dc.busy = k; render();
       let st = null;
-      const ok = await write(async () => { st = await DATA.testDiscord(L.id); }, null);
+      const ok = await write(async () => { st = await DATA.testDiscord(L.id, k === "st"); }, null);
       dc.busy = false; render();
       if (!ok) return;
       if (st >= 200 && st < 300) toast("Testmeldingen er levert til Discord.");

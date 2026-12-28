@@ -238,20 +238,21 @@ const DATA = (() => {
   }
 
   /* ---- Discord-varsler (bare arrangører, supabase/discord.sql) ---- */
+  const hookTbl = (st) => (st ? "discord_steward_hooks" : "discord_hooks"); // st = stewardenes kanal
   /** Webhook-adressen til ligaen, "" uten webhook, null hvis tabellen ikke finnes i databasen ennå. */
-  async function discordHook(lid) {
-    const { data, error } = await sb.from("discord_hooks").select("url").eq("league_id", lid);
+  async function discordHook(lid, st) {
+    const { data, error } = await sb.from(hookTbl(st)).select("url").eq("league_id", lid);
     if (missing(error)) return null;
     err(error); return (data && data[0] && data[0].url) || "";
   }
-  async function setDiscordHook(lid, url) {
-    const { error } = url ? await sb.from("discord_hooks").upsert({ league_id: lid, url, updated_at: new Date().toISOString() })
-      : await sb.from("discord_hooks").delete().eq("league_id", lid);
+  async function setDiscordHook(lid, url, st) {
+    const { error } = url ? await sb.from(hookTbl(st)).upsert({ league_id: lid, url, updated_at: new Date().toISOString() })
+      : await sb.from(hookTbl(st)).delete().eq("league_id", lid);
     err(error);
   }
   /** Sender testmelding og venter på svaret fra Discord. Gir HTTP-status (204 = levert, 0 = ingen kontakt), null uten svar. */
-  async function testDiscord(lid) {
-    const { data: id, error } = await sb.rpc("discord_test", { p_league: lid }); err(error);
+  async function testDiscord(lid, st) {
+    const { data: id, error } = await sb.rpc("discord_test", { p_league: lid, ...(st ? { p_steward: true } : {}) }); err(error);
     for (let i = 0; id && i < 8; i++) {
       await new Promise((r) => setTimeout(r, 1000));
       const { data, error: e2 } = await sb.rpc("discord_result", { p_id: id }); err(e2);

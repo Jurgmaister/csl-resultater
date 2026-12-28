@@ -3,6 +3,11 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.9", date: "2026-12-28",
+    no: ["Discord-varsler: hver liga kan nå også varsle i en egen kanal for stewards. Den får de samme varslene om protester og anker, uten tagging. Slås på under Oppsett liga → Discord-varsler."],
+    en: ["Discord notifications: each league can now also notify a separate channel for stewards. It gets the same notifications about protests and appeals, without tagging. Turn it on under League setup → Discord notifications."],
+  },
+  {
     v: "1.8", date: "2026-12-28",
     no: [
       "Protester: video kan nå lastes opp som fil i tillegg til lenke, både i protester, svar og anker. MP4, MOV eller WebM, maks 50 MB per fil. Opplastede videoer spilles av rett i saken.",
