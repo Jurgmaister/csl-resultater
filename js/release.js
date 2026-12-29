@@ -3,6 +3,13 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.11", date: "2026-12-29",
+    no: ["Protester: førere som svarer på en protest, ser nå alltid valget «Last opp fil» for video. Før ble det ofte ikke vist når man åpnet saken og begynte å skrive.",
+      "Protest- og svarskjemaet oppfordrer førerne til å vise hendelsen fra flere kameravinkler, både egen bil og de andre bilene som var involvert."],
+    en: ["Protests: drivers replying to a protest now always see the “Upload file” option for video. Before, it was often not shown when you opened the case and started typing.",
+      "The protest and reply forms encourage drivers to show the incident from several camera angles, both their own car and the other cars involved."],
+  },
+  {
     v: "1.10", date: "2026-12-28",
     no: ["Gap i resultatene er rettet for løp importert fra JSON. Avstandene ble lagt sammen nedover listen og ble altfor store. Løp som alt er importert, vises nå riktig uten ny import. Plasseringer og poeng er ikke endret. Bilder og PDF-er som er lastet ned tidligere, har fortsatt de gamle tidene."],
     en: ["Gaps in the results are fixed for races imported from JSON. The gaps were added together down the list and became far too big. Races already imported are now shown correctly without a new import. Positions and points are unchanged. Images and PDFs downloaded earlier still have the old times."],

@@ -838,14 +838,21 @@
   function needVideoOk(L) {
     if (S.vup && S.vup.lid === L.id) return S.vup.ok === true;
     const v = (S.vup = { lid: L.id, ok: null });
-    DATA.videoOk(L.id).then((ok) => { v.ok = ok; if (ok && S.vup === v) softRender(); }).catch(() => {});
+    DATA.videoOk(L.id).then((ok) => { v.ok = ok; if (ok && S.vup === v) { showVidMode(); softRender(); } }).catch(() => {});
     return false;
+  }
+  const vidSeg = (file) => `<div class="seg"><button type="button" data-act="vidMode" data-v="link" class="${file ? "" : "on"}">Lim inn lenke</button><button type="button" data-act="vidMode" data-v="file" class="${file ? "on" : ""}">Last opp fil</button></div>`;
+  /** Viser valget med en gang svaret kommer. softRender venter til ingen skriver, og svarskjemaet har markøren i tekstfeltet fra start. */
+  function showVidMode() {
+    const el = $(".vidfld"); if (el && !el.querySelector(".seg")) el.querySelector(".vidtip").insertAdjacentHTML("afterend", vidSeg(false));
   }
   /** Videofeltet i protest- og svarskjemaet: lenke eller fil. o = S.pf eller S.reply, link = feltet for lenken. */
   function videoField(L, o, req, link) {
     const can = needVideoOk(L), file = can && o.vmode === "file";
     return `<div class="fld s4 vidfld"><span>Video${req ? "" : " (valgfritt)"}</span>
-      ${can ? `<div class="seg"><button type="button" data-act="vidMode" data-v="link" class="${file ? "" : "on"}">Lim inn lenke</button><button type="button" data-act="vidMode" data-v="file" class="${file ? "on" : ""}">Last opp fil</button></div>` : ""}
+      <div class="vidtip"><p><b>Vis gjerne hendelsen fra flere kameravinkler</b></p><p>Ta med både din egen bil og den eller de andre bilene som var involvert. Da blir det lettere for stewards å avgjøre saken.</p>
+        <p>${o.kind === "response" ? "Hvert svar har plass til én video. Klipp vinklene sammen til én video, eller send ett svar per video. Svar er gratis." : "Det er plass til én video her. Klipp vinklene sammen til én video, eller legg til flere etterpå med «Legg til svar / bevis» i saken. Det er gratis."}</p></div>
+      ${can ? vidSeg(file) : ""}
       ${!file ? link : `${o.file ? `<div class="vidfile"><span data-notr>${esc(o.file.name)}</span><span class="muted small">${mb(o.file.size)}</span>${S.upl ? "" : `<button class="btn sm ghost" type="button" data-act="vidClear">Fjern</button>`}</div>`
         : `<input type="file" id="vidFile" data-chg="vidFile" accept=".mp4,.m4v,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Velg videofil" />`}
         <span class="hint">MP4, MOV eller WebM, maks ${VID_MB} MB. MP4 virker best. Klipp videoen så den bare viser hendelsen. Er den for stor, legg den på YouTube og lim inn lenken. Videoen slettes etter ${VID_DAYS} dager, men aldri før saken er ferdig behandlet.</span>`}</div>`;
@@ -998,7 +1005,7 @@
   function respBox(L, p) {
     const r = respInfo(L, p); if (!r) return "";
     return `<div class="note respbox"><div>${r.over ? `<p>Svarfristen gikk ut ${fmtDate(r.at, true)}. Svar og bevis tas fortsatt imot til saken er avgjort.</p>`
-      : `<p><b>Svarfrist:</b> <span>${fmtDate(r.at, true)}</span></p><p><span>Gjelder:</span> <span data-notr>${esc(r.who)}</span></p><p>Send inn din versjon og eventuelt video med «Legg til svar / bevis».</p>`}
+      : `<p><b>Svarfrist:</b> <span>${fmtDate(r.at, true)}</span></p><p><span>Gjelder:</span> <span data-notr>${esc(r.who)}</span></p><p>Send inn din versjon med «Legg til svar / bevis». Der kan du også legge ved video.</p>`}
       ${S.canSteward ? `${r.answered ? `<p><b>Har svart:</b> <span data-notr>${esc(r.answered)}</span></p>` : ""}${r.missing ? `<p><b>Har ikke svart:</b> <span data-notr>${esc(r.missing)}</span></p>` : ""}` : ""}</div></div>`;
   }
 
@@ -1009,6 +1016,7 @@
     const evs = S.pevents.filter((e) => e.protest_id === p.id);
     const canAppeal = p.status === "decided" && p.appeal_until && Date.now() < new Date(p.appeal_until).getTime();
     const canRespond = isOpen(p);
+    if (canRespond || canAppeal) needVideoOk(L); // spør før skjemaet åpnes
     const R = S.reply && S.reply.id === p.id ? S.reply : null;
     if (R && R.kind === "appeal" && R.driver) needQuota(L, p.round, R.driver);
     const rq = R && R.driver ? S.quota[quotaKey(p.round, R.driver)] : null;
