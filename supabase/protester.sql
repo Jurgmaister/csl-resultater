@@ -89,6 +89,18 @@ create policy "les hendelser"     on public.protest_events for select using (not
 create policy "steward hendelser" on public.protest_events for all to authenticated using (public.is_steward()) with check (public.is_steward());
 
 -- Fjern den første versjonen (innlogging og kobling mellom bruker og fører)
+-- Flere videoer i samme innsending: feltet video har én lenke per linje, høyst protest_video_max() stykker.
+create or replace function public.protest_video_max() returns int language sql immutable as $$ select 4 $$;
+grant execute on function public.protest_video_max() to anon, authenticated;
+create or replace function public.protest_vids(p_video text)
+returns text
+language sql immutable set search_path = public
+as $$
+  select coalesce(string_agg(v, E'\n' order by n), '') from (
+    select left(trim(x, E' \t\r'), 500) v, n from unnest(string_to_array(coalesce(p_video, ''), E'\n')) with ordinality as t(x, n)
+    where trim(x, E' \t\r') ~* '^https?://' order by n limit public.protest_video_max()) s
+$$;
+
 drop function if exists public.file_protest(uuid, int, text, uuid, text, int, text, text, text, text);
 drop function if exists public.protest_quota(uuid, int);
 drop function if exists public.protest_reply(uuid, text, text, text);
@@ -153,7 +165,7 @@ begin
                                            else (v_date + 1)::timestamp end) at time zone 'Europe/Oslo')
                                     + make_interval(hours => v_h) then
     raise exception 'Protestfristen for denne runden har gått ut.'; end if;
-  if coalesce(v_cfg -> 'protests' ->> 'video', 'req') = 'req' and coalesce(trim(p_video), '') !~* '^https?://' then
+  if coalesce(v_cfg -> 'protests' ->> 'video', 'req') = 'req' and public.protest_vids(p_video) = '' then
     raise exception 'Legg ved en lenke til video (YouTube, Streamable e.l.).'; end if;
   if coalesce(trim(p_descr), '') = '' then raise exception 'Skriv en kort beskrivelse av hendelsen.'; end if;
   if public.protest_quota(p_league, p_round, p_by) <= 0 then
@@ -165,10 +177,10 @@ begin
                                against_more, kind, lap, replay, place, descr, video)
   values (p_league, v_no, p_round, p_race, p_by, p_against, v_by, v_ag, left(coalesce(p_by_num, ''), 10), left(coalesce(p_against_num, ''), 10),
           v_more, left(coalesce(p_kind, ''), 80), p_lap, left(coalesce(p_replay, ''), 20), left(coalesce(p_place, ''), 80),
-          left(p_descr, 4000), left(coalesce(trim(p_video), ''), 500))
+          left(p_descr, 4000), public.protest_vids(p_video))
   returning id into v_id;
   insert into public.protest_events (protest_id, league_id, kind, author, by_driver, round, token, text, video)
-  values (v_id, p_league, 'submitted', v_by, p_by, p_round, -1, left(p_descr, 4000), left(coalesce(trim(p_video), ''), 500));
+  values (v_id, p_league, 'submitted', v_by, p_by, p_round, -1, left(p_descr, 4000), public.protest_vids(p_video));
   return v_no;
 end;
 $$;
@@ -194,7 +206,7 @@ begin
     if p.status not in ('submitted', 'review', 'appealed') then
       raise exception 'Saken er avgjort. Du kan anke i stedet.'; end if;
     insert into public.protest_events (protest_id, league_id, kind, author, by_driver, round, token, text, video, private)
-    values (p.id, p.league_id, 'response', v_name, p_driver, p.round, 0, left(p_text, 4000), left(coalesce(trim(p_video), ''), 500), true);
+    values (p.id, p.league_id, 'response', v_name, p_driver, p.round, 0, left(p_text, 4000), public.protest_vids(p_video), true);
   elsif p_kind = 'appeal' then
     if p.status <> 'decided' then raise exception 'Bare avgjorte saker kan ankes.'; end if;
     if p.appeal_until is null then raise exception 'Denne avgjørelsen kan ikke ankes.'; end if;
@@ -203,7 +215,7 @@ begin
       raise exception '% har ingen protester igjen i denne runden. En anke koster én.', v_name; end if;
     update public.protests set status = 'appealed', appeal_by = p_driver, updated_at = now() where id = p.id;
     insert into public.protest_events (protest_id, league_id, kind, author, by_driver, round, token, text, video)
-    values (p.id, p.league_id, 'appeal', v_name, p_driver, p.round, -1, left(p_text, 4000), left(coalesce(trim(p_video), ''), 500));
+    values (p.id, p.league_id, 'appeal', v_name, p_driver, p.round, -1, left(p_text, 4000), public.protest_vids(p_video));
   else
     raise exception 'Ukjent type.';
   end if;

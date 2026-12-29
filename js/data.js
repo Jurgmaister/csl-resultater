@@ -143,6 +143,8 @@ const DATA = (() => {
   const videoExt = (file) => { const m = String(file.name || "").toLowerCase().match(/\.([a-z0-9]+)$/); const e = m && VTYPES[m[1]] ? m[1] : ""; return e === "m4v" ? "mp4" : e; };
   /** Kan det lastes opp video i ligaen? false også når video.sql ikke er kjørt. */
   async function videoOk(lid) { const { data, error } = await sb.rpc("protest_upload_ok", { p_league: lid }); return !error && data === true; }
+  /** Hvor mange videoer hver innsending kan ha. 1 når flere-videoer.sql ikke er kjørt. */
+  async function videoMax() { const { data, error } = await sb.rpc("protest_video_max"); return !error && +data > 1 ? +data : 1; }
   /** Laster opp i deler på 6 MB med nye forsøk hvis nettet faller ut. Gir { promise → adresse, abort }. */
   function uploadVideo(tus, base, key, lid, file, onPct) {
     let up = null, stop = null, aborted = false;
@@ -171,6 +173,8 @@ const DATA = (() => {
   }
   /** Filnavnet i bøtten for en opplastet video, "" for andre lenker. */
   const videoName = (url) => { const m = String(url || "").match(/\/storage\/v1\/object\/public\/protest-video\/([0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:mp4|webm|mov))$/); return m ? m[1] : ""; };
+  /** Lenkene i feltet video: én per linje. */
+  const videoList = (v) => String(v || "").split("\n").map((x) => x.trim()).filter(Boolean);
   /** Alle opplastede videoer (bare arrangører). null hvis video.sql ikke er kjørt. */
   async function listVideos() { const { data, error } = await sb.rpc("protest_videos"); if (missing(error)) return null; err(error); return data || []; }
   /** Sletter filene. Saker som viste dem, får «slettet» i stedet for lenken. */
@@ -179,8 +183,16 @@ const DATA = (() => {
       const part = names.slice(i, i + 100);
       const { data, error } = await sb.storage.from(VBUCKET).remove(part); if (error) throw new Error(error.message);
       if (!data || !data.length) throw new Error("Videoen ble ikke slettet.");
-      const urls = part.map((n) => sb.storage.from(VBUCKET).getPublicUrl(n).data.publicUrl);
-      for (const t of ["protests", "protest_events"]) { const { error: e } = await sb.from(t).update({ video: "slettet" }).in("video", urls); err(e); }
+      const gone = new Set(part);
+      for (const t of ["protests", "protest_events"]) {
+        for (let from = 0; ; from += 1000) {
+          const { data: rows, error: e1 } = await sb.from(t).select("id,video").like("video", "%/protest-video/%").order("id").range(from, from + 999); err(e1);
+          const upd = (rows || []).map((r) => ({ id: r.id, old: r.video, video: videoList(r.video).map((u) => (gone.has(videoName(u)) ? "slettet" : u)).join("\n") })).filter((r) => r.video !== r.old);
+          for (const r of upd) { const { error: e } = await sb.from(t).update({ video: r.video }).eq("id", r.id); err(e); }
+          if (!rows || rows.length < 1000) break;
+          if (upd.length) from = -1000; // rader uten flere opplastede videoer faller ut av søket: begynn forfra
+        }
+      }
     }
     onWrite("protests");
   }
@@ -292,6 +304,6 @@ const DATA = (() => {
   /** Sletter alle førerne i en liga (resultatene beholdes). */
   async function deleteAllDrivers(lid) { const { error } = await sb.from("drivers").delete().eq("league_id", lid); err(error); onWrite("drivers"); }
   function init(client, hooks) { sb = client; onWrite = hooks.onWrite; cache = hooks.cache; }
-  return { init, db, videoOk, videoExt, uploadVideo, videoName, listVideos, deleteVideos, hallConfig, setHallConfig, hallSeries, saveHallSeries, deleteHallSeries, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadAllDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
+  return { init, db, videoOk, videoMax, videoList, videoExt, uploadVideo, videoName, listVideos, deleteVideos, hallConfig, setHallConfig, hallSeries, saveHallSeries, deleteHallSeries, deleteAllDrivers, discordHook, setDiscordHook, testDiscord, discordIds, setDiscordId, loadLeagues, loadDrivers, loadAllDrivers, loadResults, isAdmin, listAdmins, addAdmin, removeAdmin,
            loadProtests, loadEvents, isSteward, quota, fileProtest, stewardProtest, protestReply, deleteProtest, updateProtest, addEvents, listStewards, addSteward, removeSteward, setStaffName, staffNames, sendReset, setPassword, createAccount, accounts };
 })();

@@ -7,7 +7,7 @@ values ('protest-video', 'protest-video', true, 52428800, array['video/mp4', 'vi
 on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
 -- Kan det lastes opp video i denne ligaen nå? Ligaen må ta imot protester og opplasting (config.protests.upload),
--- det må være plass igjen (900 MB av 1 GB), og høyst 20 videoer per time på tvers av ligaene.
+-- det må være plass igjen (900 MB av 1 GB), og høyst 40 videoer per time på tvers av ligaene.
 create or replace function public.protest_upload_ok(p_league uuid)
 returns boolean
 language sql stable security definer set search_path = public, storage
@@ -18,7 +18,7 @@ as $$
       and (coalesce((l.config ->> 'hidden')::boolean, false) = false or public.is_admin()
         or (public.is_steward() and coalesce((l.config ->> 'test')::boolean, false))))
     and (select coalesce(sum((o.metadata ->> 'size')::bigint), 0) from storage.objects o where o.bucket_id = 'protest-video') < 900 * 1024 * 1024::bigint
-    and (select count(*) from storage.objects o where o.bucket_id = 'protest-video' and o.created_at > now() - interval '1 hour') < 20
+    and (select count(*) from storage.objects o where o.bucket_id = 'protest-video' and o.created_at > now() - interval '1 hour') < 40
 $$;
 grant execute on function public.protest_upload_ok(uuid) to anon, authenticated;
 
@@ -56,8 +56,8 @@ as $$
   from storage.objects o
   left join lateral (
     select x.* from public.protests x
-    where x.video like '%/protest-video/' || o.name
-       or exists (select 1 from public.protest_events e where e.protest_id = x.id and e.video like '%/protest-video/' || o.name)
+    where x.video like '%/protest-video/' || o.name || '%'
+       or exists (select 1 from public.protest_events e where e.protest_id = x.id and e.video like '%/protest-video/' || o.name || '%')
     limit 1) p on true
   left join public.leagues l on l.id::text = split_part(o.name, '/', 1)
   where o.bucket_id = 'protest-video' and public.is_admin()

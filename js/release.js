@@ -3,6 +3,13 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.12", date: "2026-12-29",
+    no: ["Protester: inntil fire videoer kan legges ved i samme protest, svar eller anke, som lenker eller filer om hverandre. Alle vises i saken.",
+      "Grensen for opplastede filer er hevet fra 20 til 40 videoer i timen, på tvers av ligaene."],
+    en: ["Protests: up to four videos can be attached to the same protest, reply or appeal, as links or files in any mix. All of them are shown in the case.",
+      "The limit for uploaded files is raised from 20 to 40 videos per hour, across the leagues."],
+  },
+  {
     v: "1.11", date: "2026-12-29",
     no: ["Protester: førere som svarer på en protest, ser nå alltid valget «Last opp fil» for video. Før ble det ofte ikke vist når man åpnet saken og begynte å skrive.",
       "Protest- og svarskjemaet oppfordrer førerne til å vise hendelsen fra flere kameravinkler, både egen bil og de andre bilene som var involvert."],

@@ -834,47 +834,88 @@
   };
   const VID_MB = 50;
   const mb = (n) => (n / 1048576).toLocaleString(I18N.locale, { maximumFractionDigits: n < 10485760 ? 1 : 0 }) + " MB";
-  /** Spør databasen om ligaen tar imot opplastet video (S.vup = {lid, ok}). */
+  /** Spør databasen om ligaen tar imot opplastet video, og hvor mange videoer det er plass til (S.vup = {lid, ok, max}). */
   function needVideoOk(L) {
     if (S.vup && S.vup.lid === L.id) return S.vup.ok === true;
-    const v = (S.vup = { lid: L.id, ok: null });
-    DATA.videoOk(L.id).then((ok) => { v.ok = ok; if (ok && S.vup === v) { showVidMode(); softRender(); } }).catch(() => {});
+    const v = (S.vup = { lid: L.id, ok: null, max: 1 });
+    Promise.all([DATA.videoOk(L.id), DATA.videoMax()]).then(([ok, max]) => { v.ok = ok; v.max = max; if (S.vup === v) { refreshVideo(); softRender(); } }).catch(() => {});
     return false;
   }
-  const vidSeg = (file) => `<div class="seg"><button type="button" data-act="vidMode" data-v="link" class="${file ? "" : "on"}">Lim inn lenke</button><button type="button" data-act="vidMode" data-v="file" class="${file ? "on" : ""}">Last opp fil</button></div>`;
-  /** Viser valget med en gang svaret kommer. softRender venter til ingen skriver, og svarskjemaet har markøren i tekstfeltet fra start. */
-  function showVidMode() {
-    const el = $(".vidfld"); if (el && !el.querySelector(".seg")) el.querySelector(".vidtip").insertAdjacentHTML("afterend", vidSeg(false));
+  /** Videoene i skjemaet: o.vids = [{mode: "link"|"file", link, file, up}], minst én. o = S.pf eller S.reply. */
+  const vidsOf = (o) => (o.vids && o.vids.length ? o.vids : (o.vids = [{}]));
+  const vidMax = () => (S.vup && S.vup.max) || 1;
+  /** Tar vare på lenkene som er skrevet inn, før skjemaet tegnes på nytt. */
+  const keepVids = (o) => { if (o) document.querySelectorAll(".vidfld [data-vlink]").forEach((el) => { const v = vidsOf(o)[+el.dataset.vlink]; if (v) v.link = el.value; }); };
+  /** Tegner bare videofeltet på nytt når databasen har svart. softRender venter til ingen skriver, og svarskjemaet har markøren i tekstfeltet fra start. */
+  function refreshVideo() {
+    const el = $(".vidfld"), o = vidForm(), L = league(); if (!el || !o || !L || S.upl) return;
+    keepVids(o);
+    const a = document.activeElement, id = a && el.contains(a) ? a.id : "", pos = id && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+    el.outerHTML = videoField(L, o);
+    const n = id && document.getElementById(id);
+    if (n) { n.focus(); if (pos && n.setSelectionRange) n.setSelectionRange(pos[0], pos[1]); }
   }
-  /** Videofeltet i protest- og svarskjemaet: lenke eller fil. o = S.pf eller S.reply, link = feltet for lenken. */
-  function videoField(L, o, req, link) {
-    const can = needVideoOk(L), file = can && o.vmode === "file";
+  /** Videofeltet i protest- og svarskjemaet: én eller flere videoer, hver som lenke eller fil. */
+  function videoField(L, o) {
+    const can = needVideoOk(L), pf = o === S.pf, req = pf && protestCfg(L).video === "req", max = vidMax(), vids = vidsOf(o), many = vids.length > 1;
+    const isFile = (v) => can && v.mode === "file";
+    const slot = (v, i) => `<div class="vidslot">${can || many ? `<div class="vidhead">${many ? `<b>Video ${i + 1}</b>` : ""}
+        ${can ? `<div class="seg"><button type="button" data-act="vidMode" data-i="${i}" data-v="link" class="${isFile(v) ? "" : "on"}">Lim inn lenke</button><button type="button" data-act="vidMode" data-i="${i}" data-v="file" class="${isFile(v) ? "on" : ""}">Last opp fil</button></div>` : ""}
+        ${many && !S.upl ? `<button class="btn sm ghost" type="button" data-act="vidDel" data-i="${i}">Fjern</button>` : ""}</div>` : ""}
+      ${!isFile(v) ? `<input id="vidLink${i}" data-vlink="${i}" type="url" aria-label="Lenke til video" maxlength="500" value="${esc(v.link || "")}" placeholder="${pf ? "https://youtu.be/…" : "Lenke til YouTube, Streamable e.l."}" />`
+        : v.file ? `<div class="vidfile"><span data-notr>${esc(v.file.name)}</span><span class="muted small">${mb(v.file.size)}</span>${S.upl || many ? "" : `<button class="btn sm ghost" type="button" data-act="vidClear" data-i="${i}">Fjern</button>`}</div>`
+        : `<input type="file" id="vidFile${i}" data-chg="vidFile" data-i="${i}" accept=".mp4,.m4v,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Velg videofil" />`}</div>`;
     return `<div class="fld s4 vidfld"><span>Video${req ? "" : " (valgfritt)"}</span>
       <div class="vidtip"><p><b>Vis gjerne hendelsen fra flere kameravinkler</b></p><p>Ta med både din egen bil og den eller de andre bilene som var involvert. Da blir det lettere for stewards å avgjøre saken.</p>
-        <p>${o.kind === "response" ? "Hvert svar har plass til én video. Klipp vinklene sammen til én video, eller send ett svar per video. Svar er gratis." : "Det er plass til én video her. Klipp vinklene sammen til én video, eller legg til flere etterpå med «Legg til svar / bevis» i saken. Det er gratis."}</p></div>
-      ${can ? vidSeg(file) : ""}
-      ${!file ? link : `${o.file ? `<div class="vidfile"><span data-notr>${esc(o.file.name)}</span><span class="muted small">${mb(o.file.size)}</span>${S.upl ? "" : `<button class="btn sm ghost" type="button" data-act="vidClear">Fjern</button>`}</div>`
-        : `<input type="file" id="vidFile" data-chg="vidFile" accept=".mp4,.m4v,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Velg videofil" />`}
-        <span class="hint">MP4, MOV eller WebM, maks ${VID_MB} MB. MP4 virker best. Klipp videoen så den bare viser hendelsen. Er den for stor, legg den på YouTube og lim inn lenken. Videoen slettes etter ${VID_DAYS} dager, men aldri før saken er ferdig behandlet.</span>`}</div>`;
+        ${S.vup.ok == null ? "" : `<p>${max > 1 ? `Du kan legge ved inntil ${max} videoer.` : o.kind === "response" ? "Hvert svar har plass til én video. Klipp vinklene sammen til én video, eller send ett svar per video." : "Det er plass til én video her. Klipp vinklene sammen til én video, eller legg til flere etterpå med «Legg til svar / bevis» i saken."}</p>`}</div>
+      ${vids.map(slot).join("")}
+      ${vids.length < max && !S.upl ? `<button class="btn sm vidadd" type="button" data-act="vidAdd">+ Legg til en video</button>` : ""}
+      ${vids.some(isFile) ? `<span class="hint">MP4, MOV eller WebM, maks ${VID_MB} MB. MP4 virker best. Klipp videoen så den bare viser hendelsen. Er den for stor, legg den på YouTube og lim inn lenken. Videoen slettes etter ${VID_DAYS} dager, men aldri før saken er ferdig behandlet.</span>` : ""}
+      ${pf && vids.some((v) => !isFile(v)) ? `<span class="hint">Lenke til en video som kan spilles av (YouTube, Streamable, Google Drive), ikke en iRacing-replayfil. Sett delingen til «alle med lenken».<br><b>YouTube: lim inn lenken med tidsstempel</b>, så starter videoen der hendelsen skjer. Sett videoen på pause der hendelsen begynner, høyreklikk og velg «Kopier videonettadressen ved gjeldende tidspunkt», eller trykk Del og kryss av for «Start ved». Lenken ender da med for eksempel <code>?t=754</code>.</span>` : ""}</div>`;
   }
-  const uplText = (def) => (S.upl ? `<span>Laster opp video…</span> <span id="uplPct" data-notr>${S.upl.pct} %</span>` : def);
-  /** Laster opp filen som er valgt i skjemaet. Gir adressen, "" uten fil, null hvis det gikk galt eller ble avbrutt. */
-  async function sendVideo(L, o) {
-    if (o.up) return o.up; // ferdig lastet opp i et tidligere forsøk
-    if (!o.file) return "";
-    const u = (S.upl = { pct: 0 }); render();
-    try {
-      await EXPORT.loadScript("https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js").catch(() => { throw new Error("Fikk ikke lastet opp videoen. Sjekk nettforbindelsen og prøv igjen."); });
-      if (u.stop) return null;
-      u.job = DATA.uploadVideo(window.tus, window.CSL_CONFIG.supabaseUrl, window.CSL_CONFIG.supabaseAnonKey, L.id, o.file, (p) => { u.pct = p; const el = $("#uplPct"); if (el) el.textContent = p + " %"; });
-      o.up = await u.job.promise; return o.up;
-    } catch (e) { if (!e.aborted) toast(e.message, "err"); return null; }
-    finally { if (S.upl === u) S.upl = null; }
+  const uplPct = (u) => (u.of > 1 ? u.n + "/" + u.of + " · " : "") + u.pct + " %";
+  const uplText = (def) => (S.upl ? `<span>Laster opp video…</span> <span id="uplPct" data-notr>${uplPct(S.upl)}</span>` : def);
+  /** Sjekker videoene i skjemaet. Gir en feilmelding, eller "". */
+  function vidError(L, o, req) {
+    const can = needVideoOk(L), vids = vidsOf(o), links = vids.filter((v) => !(can && v.mode === "file")).map((v) => (v.link || "").trim()).filter(Boolean);
+    if (links.some((u) => !safeUrl(u))) return "Videolenken må begynne med https://";
+    if (req && !links.length && !vids.some((v) => can && v.mode === "file" && v.file)) return can ? "Legg ved minst én video, som lenke eller fil." : "Legg ved en lenke til video.";
+    return "";
+  }
+  /** Laster opp filene som er valgt i skjemaet, én om gangen. Gir alle videoadressene, én per linje. null hvis det gikk galt eller ble avbrutt. */
+  async function sendVideos(L, o) {
+    const can = needVideoOk(L), use = vidsOf(o).map((v) => (can && v.mode === "file" ? (v.file ? { v } : null) : { link: (v.link || "").trim() })).filter((x) => x && (x.v || x.link));
+    const files = use.filter((x) => x.v && !x.v.up); // v.up = lastet opp i et tidligere forsøk
+    if (files.length) {
+      const u = (S.upl = { pct: 0, n: 1, of: files.length }); render();
+      const show = () => { const el = $("#uplPct"); if (el) el.textContent = uplPct(u); };
+      try {
+        await EXPORT.loadScript("https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js").catch(() => { throw new Error("Fikk ikke lastet opp videoen. Sjekk nettforbindelsen og prøv igjen."); });
+        for (const [i, x] of files.entries()) {
+          if (u.stop) return null;
+          u.n = i + 1; u.pct = 0; show();
+          u.job = DATA.uploadVideo(window.tus, window.CSL_CONFIG.supabaseUrl, window.CSL_CONFIG.supabaseAnonKey, L.id, x.v.file, (p) => { u.pct = p; show(); });
+          x.v.up = await u.job.promise;
+        }
+        if (u.stop) return null;
+      } catch (e) { if (!e.aborted) toast(e.message, "err"); return null; }
+      finally { if (S.upl === u) S.upl = null; }
+    }
+    return use.map((x) => (x.v ? x.v.up : x.link)).join("\n");
   }
   function stopUpload() { const u = S.upl; if (!u) return; u.stop = true; S.upl = null; S.busy = ""; if (u.job) u.job.abort(); }
   window.addEventListener("beforeunload", (e) => { if (S.upl) { e.preventDefault(); e.returnValue = ""; } });
   const vidForm = () => (S.tab === "protests" && S.pv.mode === "new" ? S.pf : S.reply);
-  const keepReply = () => { if (S.reply && $("#rpText")) { S.reply.text = $("#rpText").value; if ($("#rpVideo")) S.reply.video = $("#rpVideo").value; if ($("#rpDriver")) S.reply.driver = $("#rpDriver").value; } };
+  /** Endrer listen over videoer i skjemaet som er åpent, uten å miste det som er skrevet. */
+  function vidEdit(fn) { const o = vidForm(); if (!o || S.upl || S.busy) return; if (o === S.reply) keepReply(); else { keepVids(o); if ($("#pfDescr")) o.descr = $("#pfDescr").value; } fn(vidsOf(o)); render(); }
+  const keepReply = () => { if (S.reply && $("#rpText")) { S.reply.text = $("#rpText").value; keepVids(S.reply); if ($("#rpDriver")) S.reply.driver = $("#rpDriver").value; } };
+  /** Alle videoene i en sak eller hendelse. */
+  function videoBlocks(s) {
+    const l = DATA.videoList(s).filter((u) => u === "slettet" || safeUrl(u));
+    return l.map((u, i) => (l.length > 1 ? `<h4 class="vidno">Video ${i + 1}</h4>` : "") + videoBlock(u)).join("");
+  }
+  const videoLinks = (s) => { const l = DATA.videoList(s).filter((u) => u === "slettet" || safeUrl(u));
+    return l.map((u, i) => (u === "slettet" ? videoBlock(u) : `<div class="small"><a href="${esc(safeUrl(u))}" target="_blank" rel="noopener noreferrer nofollow">${l.length > 1 ? `Video ${i + 1} ↗` : "Video ↗"}</a></div>`)).join(""); };
   function videoBlock(u) {
     if (u === "slettet") return `<p class="muted small">Videoen er slettet for å frigjøre plass.</p>`;
     const url = safeUrl(u); if (!url) return "";
@@ -949,14 +990,14 @@
   function viewProtestForm(L) {
     const open = S.leagues.filter((l) => protestCfg(l).enabled);
     if (!open.length) { S.pv.mode = "list"; return viewProtestList(L); }
-    if (!S.pf) S.pf = { chosen: open.length === 1 && open[0].id === L.id, rid: "", by: "", byNum: "", against: "", againstNum: "", kind: "", lap: "", replay: "", descr: "", video: "", multi: false, ags: [] };
+    if (!S.pf) S.pf = { chosen: open.length === 1 && open[0].id === L.id, rid: "", by: "", byNum: "", against: "", againstNum: "", kind: "", lap: "", replay: "", descr: "", multi: false, ags: [] };
     const F = S.pf, cfg = protestCfg(L);
     const sel = (v, cur) => (String(v) === String(cur) ? "selected" : "");
     const leagueSel = `<label class="fld s4"><span>Løpsserie</span><select id="pfLeague" data-chg="pform.league" required class="${F.chosen ? "" : "attn"}">
         ${F.chosen ? "" : `<option value="">Velg løpsserie…</option>`}${open.map((l) => `<option value="${esc(l.id)}" ${F.chosen && l.id === L.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`;
     const head = `<section class="panel pform"><p class="small"><button class="linkbtn" data-act="pList">← Alle protester</button></p>
       <h2>Send inn protest</h2>
-      <p class="muted small">Du trenger ikke å logge inn. En protest eller anke koster én av førerens ${cfg.perRound} protester for runden. Svar på saker er gratis. En protest som fører fram, gis tilbake. Video legges ved som lenke (YouTube, Streamable, Google Drive e.l.)${cfg.enabled && needVideoOk(L) ? " eller lastes opp som fil" : ""}.</p>`;
+      <p class="muted small">Du trenger ikke å logge inn. En protest eller anke koster én av førerens ${cfg.perRound} protester for runden. Svar på en sak teller ikke som protest. En protest som fører fram, gis tilbake. Video legges ved som lenke (YouTube, Streamable, Google Drive e.l.)${cfg.enabled && needVideoOk(L) ? " eller lastes opp som fil" : ""}.</p>`;
     if (!F.chosen || !cfg.enabled) return head + `<form class="formgrid" onsubmit="return false">${leagueSel}<p class="muted s4">Velg løpsserien hendelsen skjedde i. Det finnes flere serier, så sjekk at du velger riktig.</p></form></section>`;
     const keys = raceOpts(L);
     if (!F.rid || !keys.find((x) => x.id === F.rid)) F.rid = keys.length ? keys[keys.length - 1].id : "";
@@ -986,8 +1027,7 @@
         <label class="fld s2"><span>Replay-tid (valgfritt)</span><input id="pfReplay" data-chg="pform.replay" class="mono" value="${esc(F.replay)}" placeholder="mm:ss" maxlength="20" /></label>
         <div class="s4 quota"><span>Protester igjen i runden: <b>${isRC ? "ingen grense eller frist for " + esc(F.by) : !F.by ? "velg fører" : q == null ? "…" : q + " av " + cfg.perRound}</b></span><span>Runde og replay-tid finner du i iRacing-replayen (klokken nederst).</span></div>
         <label class="fld s4"><span>Beskrivelse</span><textarea id="pfDescr" data-chg="pform.descr" maxlength="4000" required placeholder="Kort og saklig: hva skjedde, og hvem gjorde hva?">${esc(F.descr)}</textarea></label>
-        ${videoField(L, F, cfg.video === "req", `<input id="pfVideo" aria-label="Lenke til video" data-chg="pform.video" type="url" value="${esc(F.video)}" placeholder="https://youtu.be/…" ${cfg.video === "req" ? "required" : ""} maxlength="500" />
-          <span class="hint">Lenke til en video som kan spilles av (YouTube, Streamable, Google Drive), ikke en iRacing-replayfil. Sett delingen til «alle med lenken».<br><b>YouTube: lim inn lenken med tidsstempel</b>, så starter videoen der hendelsen skjer. Sett videoen på pause der hendelsen begynner, høyreklikk og velg «Kopier videonettadressen ved gjeldende tidspunkt», eller trykk Del og kryss av for «Start ved». Lenken ender da med for eksempel <code>?t=754</code>.</span>`)}
+        ${videoField(L, F)}
         <label class="hp" aria-hidden="true">Nettside <input id="pfWebsite" tabindex="-1" autocomplete="off" /></label>
         ${late ? `<p class="error s4">Protestfristen for dette løpet gikk ut ${fmtDate(dl, true)}.</p>` : ""}
         ${q === 0 ? `<p class="error s4">${esc(driverName(F.by))} har ingen protester igjen i denne runden.</p>` : ""}
@@ -1038,11 +1078,11 @@
         ${S.canWrite ? (S.confirm === "delCase:" + p.id ? `<span class="confirm">Slette saken for godt? <button class="btn sm danger" data-act="delCase">Slett</button><button class="btn sm ghost" data-act="cancelConfirm">Avbryt</button></span>` : `<button class="btn sm ghost" data-act="askDelCase" title="For spam eller feil innsending">Slett sak</button>`) : ""}
         ${isDone(p) && d && d.outcome === "pen" && d.apply ? `<p class="muted small" style="width:100%;margin:0">Gjenåpner du saken, tas straffen ut av resultatet til saken er avgjort på nytt.</p>` : ""}</div>` : "";
     const replyForm = R ? `<form class="panel" data-form="reply"><h3>${R.kind === "appeal" ? "Anke avgjørelsen" : "Legg til svar eller bevis"}</h3>
-        <p class="muted small">${R.kind === "appeal" ? `En anke koster én protest${R.driver ? ` (${esc(driverName(R.driver))} har ${rq == null ? "…" : rq} igjen i runden)` : ""}, og gis tilbake hvis den fører fram. Anken vises i sakshistorikken.` : "Gratis. Bare stewards ser svaret."} Bare førerne i saken kan svare eller anke.</p>
+        <p class="muted small">${R.kind === "appeal" ? `En anke koster én protest${R.driver ? ` (${esc(driverName(R.driver))} har ${rq == null ? "…" : rq} igjen i runden)` : ""}, og gis tilbake hvis den fører fram. Anken vises i sakshistorikken.` : "Bare stewards ser svaret."} Bare førerne i saken kan svare eller anke.</p>
         <label class="fld"><span>Hvem er du?</span><select id="rpDriver" data-chg="reply.driver" required><option value="">Velg…</option>
           ${[[p.by_driver, by], ...accused(p).map((a) => [a.id, a.name])].filter((x) => x[0]).map(([id, n]) => `<option value="${esc(id)}" ${R.driver === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         <label class="fld"><span>Tekst</span><textarea id="rpText" required maxlength="4000" style="font-family:var(--body);font-size:15px;min-height:100px">${esc(R.text || "")}</textarea></label>
-        ${videoField(L, R, false, `<input id="rpVideo" type="url" aria-label="Lenke til video" maxlength="500" placeholder="Lenke til YouTube, Streamable e.l." value="${esc(R.video || "")}" />`)}
+        ${videoField(L, R)}
         <div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="replyCancel">Avbryt</button><button class="btn primary" type="submit" ${S.busy === "reply" || (R.kind === "appeal" && rq === 0) ? "disabled" : ""}>${uplText(R.kind === "appeal" ? "Send anke" : "Send")}</button></div></form>` : "";
     return `<div class="viewhead"><div><p class="small"><button class="linkbtn" data-act="pList">← Alle protester</button></p>
         <h2>Sak #${p.no} · R${p.round} ${esc(raceLabel(L, p.race))}</h2><p class="muted">Sendt inn ${fmtDate(p.created_at, true)}</p></div><div class="tools">${statusBadge(p)}</div></div>
@@ -1055,7 +1095,7 @@
           <p class="meta">R${p.round} ${esc(trackOf(L, p.round))} · ${esc(raceLabel(L, p.race))}${p.lap != null ? " · " + LAP + " " + p.lap : ""}${p.replay ? " · Replay " + esc(p.replay) : ""}${p.place ? " · " + esc(p.place) : ""}</p>
           ${p.kind ? `<p><span class="badge">${esc(p.kind)}</span></p>` : ""}
           <p class="descr">${esc(p.descr)}</p></div>
-        ${safeUrl(p.video) || p.video === "slettet" ? `<div class="panel"><h3>Video</h3>${videoBlock(p.video)}</div>` : ""}
+        ${videoBlocks(p.video) ? `<div class="panel"><h3>Video</h3>${videoBlocks(p.video)}</div>` : ""}
         ${decBox}
         ${p.status === "decided" && p.appeal_until ? `<p class="callout">${Date.now() < new Date(p.appeal_until).getTime() ? `Ankefrist: ${fmtDate(p.appeal_until, true)}. En anke koster én protest, og gis tilbake hvis den fører fram.` : `Ankefristen gikk ut ${fmtDate(p.appeal_until, true)}.`}</p>` : ""}
         ${p.status === "decided" && !p.appeal_until && d && d.prev ? `<p class="callout">Anken er behandlet. Avgjørelsen er endelig.</p>` : ""}
@@ -1068,7 +1108,7 @@
         ${S.canSteward ? assessList(p) : ""}
         <div class="panel"><h3>Sakshistorikk</h3><ul class="hist">
           ${evs.map((e) => `<li><div class="when">${fmtDate(e.at)} · ${esc(authorLabel(e))}</div><b>${esc(kindName[e.kind] || e.kind)}</b>${e.private ? `<span class="priv">Bare stewards</span>` : ""}
-            ${e.kind === "draft" || e.kind === "assess" ? draftText(e) : e.text ? `<div class="muted evtext">${esc(e.text)}</div>` : ""}${safeUrl(e.video) ? `<div class="small"><a href="${esc(safeUrl(e.video))}" target="_blank" rel="noopener noreferrer nofollow">Video ↗</a></div>` : e.video === "slettet" ? videoBlock(e.video) : ""}
+            ${e.kind === "draft" || e.kind === "assess" ? draftText(e) : e.text ? `<div class="muted evtext">${esc(e.text)}</div>` : ""}${videoLinks(e.video)}
             ${e.token ? `<div class="muted small">Protester: ${e.token > 0 ? "+" : ""}${e.token}</div>` : ""}</li>`).join("") || `<li class="muted">Ingen hendelser ennå.</li>`}
         </ul></div>
       </div></div>`;
@@ -2031,8 +2071,10 @@
       const p = findCase(b.dataset.no); if (!p) return toast("Fant ikke sak #" + b.dataset.no + ".", "err");
       stopUpload(); S.tab = "protests"; S.pv.mode = "case"; S.pv.id = p.id; S.reply = null; S.dec = null; render(); window.scrollTo(0, 0);
     },
-    vidMode: (b) => { const o = vidForm(); if (!o || S.upl) return; keepReply(); o.vmode = b.dataset.v; render(); },
-    vidClear: () => { const o = vidForm(); if (!o || S.upl) return; keepReply(); o.file = null; o.up = ""; render(); },
+    vidMode: (b) => vidEdit((v) => { v[+b.dataset.i].mode = b.dataset.v; }),
+    vidClear: (b) => vidEdit((v) => { v[+b.dataset.i].file = null; v[+b.dataset.i].up = ""; }),
+    vidDel: (b) => vidEdit((v) => { v.splice(+b.dataset.i, 1); }),
+    vidAdd: () => { vidEdit((v) => { if (v.length < vidMax()) v.push({ mode: v[v.length - 1].mode }); }); const el = [...document.querySelectorAll("[data-vlink]")].pop(); if (el && +el.dataset.vlink === vidsOf(vidForm() || {}).length - 1) el.focus(); },
     askDelVid: (b) => { S.confirm = "delVid:" + b.dataset.v; render(); },
     delVid: async (b) => {
       const v = b.dataset.v, names = v === "done" ? (S.videos || []).filter((x) => x.done).map((x) => x.name) : [v];
@@ -2043,7 +2085,7 @@
     askDelCase: () => { S.confirm = "delCase:" + S.pv.id; render(); },
     delCase: async () => {
       const L = league(), id = S.pv.id, p = (S.protests || []).find((x) => x.id === id); S.confirm = null;
-      const vids = [...new Set([p, ...S.pevents.filter((e) => e.protest_id === id)].map((x) => DATA.videoName(x && x.video)).filter(Boolean))];
+      const vids = [...new Set([p, ...S.pevents.filter((e) => e.protest_id === id)].flatMap((x) => DATA.videoList(x && x.video)).map(DATA.videoName).filter(Boolean))];
       const ok = await write(() => DATA.deleteProtest(id), "Saken er slettet.");
       if (ok && vids.length) { await write(() => DATA.deleteVideos(vids), null); S.videos = undefined; }
       if (ok) { await loadProtestData(L.id); S.pv.mode = "list"; S.pv.id = null; } render();
@@ -2201,19 +2243,18 @@
       const val = (id) => ($("#" + id) ? $("#" + id).value.trim() : "");
       if (val("pfWebsite")) return; // skjult felt som bare roboter fyller ut
       Object.assign(F, { rid: val("pfRid"), by: val("pfBy"), byNum: val("pfByNum"), against: val("pfAgainst"), againstNum: val("pfAgainstNum"), kind: val("pfKind"),
-        lap: val("pfLap"), replay: val("pfReplay"), descr: val("pfDescr"), video: $("#pfVideo") ? val("pfVideo") : F.video });
+        lap: val("pfLap"), replay: val("pfReplay"), descr: val("pfDescr") });
+      keepVids(F);
       const k = CORE.raceKeys(L).find((x) => x.id === F.rid);
       if (!k) return toast("Velg løpet.", "err");
       if (!F.by) return toast("Velg hvem protesten er fra under «Protest av».", "err");
       const isRC = S.canSteward && RC.includes(F.by);
       const ags = F.multi ? (F.ags || []).slice() : F.against ? [F.against] : [];
       if (!ags.length) return toast(F.multi ? "Kryss av minst én fører du protesterer mot." : "Velg føreren du protesterer mot.", "err");
-      const asFile = F.vmode === "file" && needVideoOk(L);
-      if (asFile && !F.file && protestCfg(L).video === "req") return toast("Velg en videofil.", "err");
-      if (!asFile && F.video && !safeUrl(F.video)) return toast("Videolenken må begynne med https://", "err");
+      const ve = vidError(L, F, protestCfg(L).video === "req"); if (ve) return toast(ve, "err");
       if (S.busy) return;
       S.busy = "protest"; render();
-      const video = asFile ? await sendVideo(L, F) : F.video;
+      const video = await sendVideos(L, F);
       if (S.pf !== F || S.lid !== L.id) return; // skjemaet ble lukket mens videoen ble lastet opp
       if (video === null) { S.busy = ""; render(); return; }
       let no = null;
@@ -2233,13 +2274,13 @@
     if (f.dataset.form === "reply") {
       const L = league(), R = S.reply; if (!R) return;
       keepReply();
-      const text = R.text.trim(), link = (R.video || "").trim(), drv = R.driver, asFile = R.vmode === "file" && needVideoOk(L);
+      const text = R.text.trim(), drv = R.driver, ve = vidError(L, R, false);
       if (!drv) return toast("Velg hvem du er.", "err");
       if (!text) return toast("Skriv en tekst.", "err");
-      if (!asFile && link && !safeUrl(link)) return toast("Videolenken må begynne med https://", "err");
+      if (ve) return toast(ve, "err");
       if (S.busy) return;
       S.busy = "reply"; render();
-      const video = asFile ? await sendVideo(L, R) : link;
+      const video = await sendVideos(L, R);
       if (S.reply !== R) return; // svaret ble avbrutt mens videoen ble lastet opp
       if (video === null) { S.busy = ""; render(); return; }
       const ok = await write(() => DATA.protestReply(R.id, drv, R.kind, text, video), R.kind === "appeal" ? "Anken er sendt inn." : "Svaret er sendt til stewards.");
@@ -2369,7 +2410,7 @@
       const o = vidForm(), file = t.files && t.files[0]; if (!o || !file) return;
       if (!DATA.videoExt(file)) { t.value = ""; return toast("Filen må være MP4, MOV eller WebM. Replayfiler fra iRacing kan ikke spilles av.", "err"); }
       if (file.size > VID_MB * 1048576) { t.value = ""; return toast("Videoen er " + mb(file.size) + ". Grensen er " + VID_MB + " MB. Klipp den kortere, eller bruk en lenke.", "err"); }
-      keepReply(); o.file = file; o.up = ""; render(); return;
+      const i = +t.dataset.i; vidEdit((v) => { v[i].file = file; v[i].up = ""; }); return;
     }
     if (c === "pform.league") {
       const keep = { ...(S.pf || {}), chosen: true, rid: "", by: "", byNum: "", against: "", againstNum: "", kind: "", ags: [] };
