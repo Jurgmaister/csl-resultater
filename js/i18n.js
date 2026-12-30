@@ -29,6 +29,7 @@ const I18N = (() => {
     "Uten sak": "No case", "Se": "View", "Ingen videoer er lastet opp.": "No videos have been uploaded.", "Kunne ikke hente videoene. Last siden på nytt.": "Could not load the videos. Reload the page.",
     "Opplasting av video er ikke satt opp i databasen ennå. Kjør": "Video upload is not set up in the database yet. Run",
     // ---- Hall of Fame
+    "Topp 10": "Top 10", "Førere i filen": "Drivers in the file",
     "Hall of Fame": "Hall of Fame", "Race podiums": "Race podiums", "Sesonger": "Seasons", "Sesong": "Season", "Periode": "Period", "Land": "Country", "Ikke valgt": "Not set", "Pågår": "In progress",
     "Sammenlagtpall i {} sesonger siden {}. Trykk på en fører for detaljer.": "Championship podiums in {} seasons since {}. Click a driver for details.",
     "Pallplasser i {} løp siden {}. Trykk på en fører for detaljer.": "Podium finishes in {} races since {}. Click a driver for details.",

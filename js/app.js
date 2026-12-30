@@ -1578,7 +1578,8 @@
       <div class="viewhead stick"><div><h2>${HMODES.find((x) => x[0] === mode)[1]}</h2><p class="muted">${sub}</p></div><div class="tools">${seg}${tools || ""}</div></div>`;
     if (!H) return head("") + `<div class="empty"><div class="spin"></div><p>Henter…</p></div>`;
     if (H.err) return head("") + `<div class="empty"><p class="muted">Kunne ikke hente Hall of Fame. Last siden på nytt.</p></div>`;
-    const exp = S.canWrite ? `<div class="exp">${[["pdf", "PDF"], ["png", "PNG"], ["xlsx", "Excel"]].map(([f, t]) => `<button class="btn sm" data-act="export" data-kind="hall-${mode}" data-fmt="${f}" ${S.busy ? "disabled" : ""}>${t}</button>`).join("")}</div>` : "";
+    const topSel = mode === "series" ? "" : `<select class="exptop" data-chg="hallTop" aria-label="Førere i filen" title="Førere i filen" ${S.busy ? "disabled" : ""}><option value="10" ${hallTop() ? "selected" : ""}>Topp 10</option><option value="all" ${hallTop() ? "" : "selected"}>Alle førere</option></select>`;
+    const exp = S.canWrite ? `<div class="exp">${topSel}${[["pdf", "PDF"], ["png", "PNG"], ["xlsx", "Excel"]].map(([f, t]) => `<button class="btn sm" data-act="export" data-kind="hall-${mode}" data-fmt="${f}" ${S.busy ? "disabled" : ""}>${t}</button>`).join("")}</div>` : "";
     if (mode === "series") return head(`${H.series.length} avsluttede sesonger. Trykk på en sesong for å se pallen i hvert løp.`, (S.canWrite ? `<button class="btn sm primary" data-act="hedNew">+ Legg til tidligere sesong</button>` : "") + exp) + hallAsk(hallAll()) + hallSeasons();
     const all = hallAll(), rows = HALL.count(all, hallName, mode), flags = hallFlags(), q = CORE.norm(S.q);
     const years = all.map((s) => (s.start_m || "").slice(0, 4)).filter(Boolean).sort();
@@ -1710,14 +1711,18 @@
     if (Object.keys(flags).length > n0) await DATA.setHallConfig({ flags }).then(() => { S.hallCfg.flags = flags; }).catch(() => {});
     S.hed = null; S.hall = null; S.hallMode = "series"; render(); window.scrollTo(0, 0);
   }
+  /** Hvor mange plasser eksporten av Hall of Fame / Race podiums tar med: 10 (standard) eller 0 = alle. */
+  const hallTop = () => (store.get("csl-halltop") === "all" ? 0 : 10);
   /** Tabellmodell for eksport. Overskriftene er på engelsk, som de andre eksportene. */
   function hallModel(mode) {
     if (mode === "series") return { file: "CSL_Seasons", title: "CSL Seasons", sheet: "Seasons",
       columns: [{ label: "Season", w: 250, align: "l", bold: true }, { label: "Car", w: 130, align: "l" }, { label: "Period", w: 150, align: "l" }, { label: "Winner", w: 190, align: "l", bold: true }, { label: "Runner up", w: 190, align: "l" }, { label: "Third place", w: 190, align: "l" }],
       rows: S.hall.series.map((s) => [s.name, s.car, [s.start_m, s.end_m].filter(Boolean).join(" – "), ...[0, 1, 2].map((i) => (s.podium[i] ? hallName(s.podium[i]) : ""))]) };
-    const flags = hallFlags(), rows = HALL.count(hallAll(), hallName, mode), pod = mode === "podium";
+    const top = hallTop(), pod = mode === "podium", flags = hallFlags();
+    // Deler flere 10.-plassen, blir alle med
+    const rows = HALL.count(hallAll(), hallName, mode).filter((r) => !top || r.pos <= top);
     const uri = (c) => { const s = HALL.flagSvg(c); return s ? "data:image/svg+xml," + encodeURIComponent(s) : ""; };
-    return { file: pod ? "CSL_Hall_of_Fame" : "CSL_Race_Podiums", title: pod ? "CSL Hall of Fame" : "CSL Race Podiums", sheet: pod ? "Hall of Fame" : "Race Podiums",
+    return { file: (pod ? "CSL_Hall_of_Fame" : "CSL_Race_Podiums") + (top ? "_Top" + top : ""), title: (pod ? "CSL Hall of Fame" : "CSL Race Podiums") + (top ? " – Top " + top : ""), sheet: pod ? "Hall of Fame" : "Race Podiums",
       columns: [{ label: "Pos", w: 50, align: "c", bold: true }, { label: "Driver", w: 230, align: "l", bold: true }, { label: "Nat", w: 50, align: "c" }, { label: "1st", w: 52, align: "c" }, { label: "2nd", w: 52, align: "c" }, { label: "3rd", w: 52, align: "c" }, { label: "Total", w: 60, align: "c", bold: true }],
       rows: rows.map((r) => [r.pos, r.name, (flags.get(r.key) || "").toUpperCase(), ...r.v, r.tot]),
       styles: rows.map((r) => [{ rank: r.pos <= 3 ? r.pos : null }, {}, { img: uri(flags.get(r.key)) }, {}, {}, {}, {}]) };
@@ -2450,6 +2455,7 @@
       o[p[p.length - 1]] = t.value.trim(); if (p[0] === "podium") S.hed.manual = true; return;
     }
     if (c === "hedCls") { const D = S.hed; D.cls = t.value; D.races.forEach((r) => { if (r.rows) r.p = HALL.top3(r.rows, D.cls, hallName); }); D.manual = false; hedFinal(); render(); return; }
+    if (c === "hallTop") { store.set("csl-halltop", t.value); return; }
     if (c === "hallFlag") { const flags = { ...(S.hallCfg.flags || {}) }; if (t.value) flags[t.dataset.key] = t.value; else delete flags[t.dataset.key]; await saveHallCfg({ flags }, "Landet er lagret."); return; }
     if (c === "hallPublic") { const on = t.checked; await saveHallCfg({ public: on }, on ? "Hall of Fame er nå synlig for alle." : "Hall of Fame er skjult for andre enn arrangører."); return; }
     if (c === "file" && t.files[0]) readFile(t.files[0]);

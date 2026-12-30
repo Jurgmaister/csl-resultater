@@ -73,7 +73,7 @@ vanlige feltet `video` (én lenke per linje, les med `DATA.videoList`). `protest
 under Admin, står det «slettet» i `video`. Videoer eldre enn 14 dager i ferdige saker (`done` i `protest_videos()`) slettes automatisk av `purgeVideos` når en arrangør åpner siden innlogget. Filer må slettes via Storage-API-et, aldri med SQL. Gratisplanen har 5 GB trafikk i måneden, så spilleren henter bare metadata før noen trykker play.
 Hall of Fame (fanen `hall`, `viewHall` i app.js) gjelder på tvers av ligaene. `hall_series` = én rad per avsluttet sesong (`podium`, `races` `[{l, t, p}]`), låst også om ligaen slettes.
 Ligaer uten rad i `hall_series` regnes ut fra resultatene hver gang siden åpnes, og teller bare i Race podiums til en arrangør trykker «Avslutt sesong». Skjulte ligaer og ligaer med `leagues.config.hall` = false teller ikke.
-Bare totalpallen teller, ikke Division 2. Rekkefølge: flest 1.-plasser, så 2., så 3.; helt like deler plass. `hall_config` (én rad): `public` (valget under Admin; uten det kan bare arrangører lese, også i databasen),
+Eksporten tar med topp 10 (standard) eller alle førere (`hallTop`, `localStorage` «csl-halltop»). Bare totalpallen teller, ikke Division 2. Rekkefølge: flest 1.-plasser, så 2., så 3.; helt like deler plass. `hall_config` (én rad): `public` (valget under Admin; uten det kan bare arrangører lese, også i databasen),
 `aliases` (navn → navnet det telles under; peker det på seg selv er «ikke samme fører» besvart) og `flags` (land per navn). Navnene i `hall_series` endres aldri ved sammenslåing.
 Endringer i skjemaet må kjøres manuelt i Supabase SQL Editor og legges inn i `supabase/schema.sql`.
 Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, i koden.

@@ -3,6 +3,11 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.15", date: "2026-12-30",
+    no: ["Hall of Fame og Race podiums: velg «Topp 10» eller «Alle førere» ved siden av PDF, PNG og Excel, så filen blir lett å lese. Topp 10 er standard, og valget huskes i nettleseren. Deler flere 10.-plassen, blir alle med."],
+    en: ["Hall of Fame and Race podiums: choose “Top 10” or “All drivers” next to PDF, PNG and Excel, so the file is easy to read. Top 10 is the default, and the choice is remembered in the browser. If several drivers share 10th place, all of them are included."],
+  },
+  {
     v: "1.14", date: "2026-12-30",
     no: ["Protester: svar som ble sendt inn før versjon 1.13, vises nå også for alle i sakshistorikken. Stewardenes vurderinger, utkast og interne notater er fortsatt skjult uten innlogging."],
     en: ["Protests: replies sent before version 1.13 are now also shown to everyone in the case history. The stewards’ assessments, drafts and internal notes are still hidden without logging in."],
