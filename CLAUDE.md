@@ -40,7 +40,7 @@ siste først når noen eksporterer.
 | `supabase/synlige-svar.sql` | Svar og nye bevis i en sak er synlige for alle (`protest_reply` skriver `private` = false). Vurderinger, utkast og notater er fortsatt private (samme innhold som i `schema.sql`) |
 | `supabase/video.sql` | Opplasting av video i protester: bøtten `protest-video` i Supabase Storage, regler, `protest_upload_ok()` og `protest_videos()` (samme innhold som nederst i `schema.sql`) |
 
-Lenke per liga: `?liga=<lenkenavn>&side=schedule|standings|resultater|protester|forere|hall-of-fame&sak=<nr>` (`#protest` åpner skjemaet). Lenkenavn = `leagues.config.slug`, ellers laget av navnet (`slugify`); adresselinjen holdes i takt med liga/fane/sak (`syncUrl`). Lenkene vises under Oppsett liga.
+Lenke per liga: `?liga=<lenkenavn>&side=schedule|standings|resultater|protester|forere|hall-of-fame&sak=<nr>` (`#protest` åpner skjemaet). Hall of Fame har egen adresse uten liga: `?side=hall-of-fame`. Lenkenavn = `leagues.config.slug`, ellers laget av navnet (`slugify`); adresselinjen holdes i takt med liga/fane/sak (`syncUrl`). Lenkene vises under Oppsett liga.
 
 Innlogging: `onAuthStateChange` må registreres rett etter `createClient`, ellers går `PASSWORD_RECOVERY`
 fra «Glemt passord?»-lenken tapt. Arrangører lager kontoer for andre med en egen klient

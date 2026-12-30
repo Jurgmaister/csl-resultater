@@ -93,7 +93,8 @@
   const SIDE = { standings: "standings", kalender: "schedule", schedule: "schedule", resultater: "results", protester: "protests", forere: "drivers", "hall-of-fame": "hall" };
   const SIDE_OF = Object.fromEntries(Object.entries(SIDE).map(([k, v]) => [v, k]));
   function leagueUrl(l, side, sak) {
-    const q = new URLSearchParams({ liga: leagueSlug(l) });
+    const q = new URLSearchParams();
+    if (side !== "hall-of-fame") q.set("liga", leagueSlug(l)); // Hall of Fame gjelder alle ligaene
     if (side && side !== "standings") q.set("side", side);
     if (sak) q.set("sak", sak);
     return location.origin + location.pathname + "?" + q.toString();
