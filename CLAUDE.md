@@ -105,7 +105,7 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
   Uten løpsslutt regnes den fra midnatt etter datoen. Runder uten dato har ingen frist. Samme regel i `file_protest` (SQL).
 - Svarfrist for den det protesteres mot: innsending (ved anke: anken) + `protests.responseH` timer (standard 24, 0 = ingen frist),
   `CORE.responseStatus`. Bare veiledende, ikke sperret i SQL: svar tas imot til saken er avgjort. Stewards må bekrefte for å
-  publisere før fristen når noen ikke har svart. Svar er åpne hendelser fra v1.13 (`synlige-svar.sql`), eldre svar er private; «Har svart / Har ikke svart» vises derfor bare for stewards.
+  publisere før fristen når noen ikke har svart. Svar er åpne hendelser fra v1.13 (`synlige-svar.sql`), og eldre svar ble åpnet i v1.14; «Har svart / Har ikke svart» vises likevel bare for stewards.
 
 ## Design
 

@@ -3,6 +3,11 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.14", date: "2026-12-30",
+    no: ["Protester: svar som ble sendt inn før versjon 1.13, vises nå også for alle i sakshistorikken. Stewardenes vurderinger, utkast og interne notater er fortsatt skjult uten innlogging."],
+    en: ["Protests: replies sent before version 1.13 are now also shown to everyone in the case history. The stewards’ assessments, drafts and internal notes are still hidden without logging in."],
+  },
+  {
     v: "1.13", date: "2026-12-30",
     no: ["Protester: svar og nye bevis fra førerne i en sak vises nå for alle i sakshistorikken, også uten innlogging. Svarskjemaet sier fra om det.",
       "Stewardenes vurderinger, utkast og interne notater er fortsatt skjult uten innlogging. Svar som ble sendt inn før denne oppdateringen, ses fortsatt bare av stewards."],

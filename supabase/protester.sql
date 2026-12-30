@@ -52,7 +52,7 @@ alter table public.protests add column if not exists against_num text not null d
 alter table public.protests add column if not exists against_more jsonb not null default '[]'::jsonb;  -- flere førere i samme protest: [{id, name}]
 create index if not exists protests_league_idx on public.protests(league_id);
 
--- Sakshistorikk. private = bare stewards ser innholdet (vurderinger, utkast og svar sendt før v1.13).
+-- Sakshistorikk. private = bare stewards ser innholdet (vurderinger og utkast).
 -- token: -1 når en protest eller anke sendes inn, +1 når den gis tilbake. Telles per fører per runde.
 create table if not exists public.protest_events (
   id          bigint generated always as identity primary key,

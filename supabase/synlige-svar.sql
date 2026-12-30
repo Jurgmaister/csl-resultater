@@ -1,7 +1,7 @@
 -- Svar og nye bevis fra førerne i en protestsak blir synlige for alle. Kjøres i Supabase (SQL Editor → New query → lim inn alt → Run).
 -- Trygg å kjøre flere ganger. Krever at flere-videoer.sql er kjørt.
 -- Vurderinger, utkast og interne notater fra stewards er fortsatt skjult uten innlogging.
--- Gjelder svar som sendes inn etter at filen er kjørt. Eldre svar ble sendt med beskjeden «Bare stewards ser svaret» og forblir skjult.
+-- Eldre svar åpnes av den siste linjen (de ble sendt med beskjeden «Bare stewards ser svaret»).
 
 create or replace function public.protest_reply(p_protest uuid, p_driver uuid, p_kind text, p_text text, p_video text)
 returns void
@@ -36,3 +36,5 @@ begin
 end;
 $$;
 grant execute on function public.protest_reply(uuid, uuid, text, text, text) to anon, authenticated;
+
+update public.protest_events set private = false where kind = 'response' and private;

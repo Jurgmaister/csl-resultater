@@ -525,7 +525,7 @@ const CORE = (() => {
   /** Svarfrist for den det protesteres mot (veiledende: svar tas imot til saken er avgjort).
    *  Regnes fra innsending, eller fra anken når saken er anket. responseH 0 = ingen frist (null).
    *  events = sakens hendelser. Gir { at, ids: hvem som bør svare, answered: hvem som har svart }.
-   *  Svar sendt før v1.13 er private hendelser, så answered er bare sikkert riktig for stewards. */
+   *  Svar er åpne hendelser, men var private før v1.13 (åpnet 30.12.2026). */
   function responseStatus(league, p, events) {
     const h = +protestDefaults(league && league.protests).responseH || 0;
     if (h <= 0 || !p || !["submitted", "review", "appealed"].includes(p.status)) return null;
