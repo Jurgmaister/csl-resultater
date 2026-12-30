@@ -3,6 +3,13 @@
  * med dato og punkter på norsk (no) og engelsk (en). Vises i bjella øverst til høyre for arrangører og stewards. */
 const RELEASES = [
   {
+    v: "1.13", date: "2026-12-30",
+    no: ["Protester: svar og nye bevis fra førerne i en sak vises nå for alle i sakshistorikken, også uten innlogging. Svarskjemaet sier fra om det.",
+      "Stewardenes vurderinger, utkast og interne notater er fortsatt skjult uten innlogging. Svar som ble sendt inn før denne oppdateringen, ses fortsatt bare av stewards."],
+    en: ["Protests: replies and new evidence from the drivers in a case are now shown to everyone in the case history, also without logging in. The reply form says so.",
+      "The stewards’ assessments, drafts and internal notes are still hidden without logging in. Replies sent before this update are still only seen by stewards."],
+  },
+  {
     v: "1.12", date: "2026-12-29",
     no: ["Protester: inntil fire videoer kan legges ved i samme protest, svar eller anke, som lenker eller filer om hverandre. Alle vises i saken.",
       "Grensen for opplastede filer er hevet fra 20 til 40 videoer i timen, på tvers av ligaene."],

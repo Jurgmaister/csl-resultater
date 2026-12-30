@@ -1,6 +1,6 @@
 -- Opplasting av video i protester. Kjøres i Supabase (SQL Editor → New query → lim inn alt → Run). Trygg å kjøre flere ganger.
 -- Videoene ligger i bøtten «protest-video»: maks 50 MB per fil (grensen på gratisplanen), bare MP4, WebM og MOV.
--- Alle med lenken kan spille av en video, men ingen kan liste dem opp. Svar i en sak er private, så lenken ses bare av stewards.
+-- Alle med lenken kan spille av en video, men ingen kan liste dem opp. Videoer i protester, svar og anker vises for alle som kan se saken.
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('protest-video', 'protest-video', true, 52428800, array['video/mp4', 'video/webm', 'video/quicktime'])

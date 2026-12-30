@@ -37,6 +37,7 @@ siste først når noen eksporterer.
 | `supabase/discord.sql` | Discord-varsel ved ny protest og anke: `discord_hooks` (webhook per liga), `discord_ids` (Discord-ID per førernavn, felles for alle ligaer), utløsere på `protests`/`protest_events` som poster med `pg_net`, `discord_test()`/`discord_result()` (samme innhold som nederst i `schema.sql`) |
 | `supabase/hall-of-fame.sql` | Hall of Fame: `hall_series` og `hall_config` (samme innhold som nederst i `schema.sql`). Historikken 2015–2026 ble lagt inn med en egen fil som ikke ligger i repoet |
 | `supabase/flere-videoer.sql` | Inntil 4 videoer per protest, svar og anke (`protest_video_max()`): `video` har én lenke per linje, renset av `protest_vids()`; nye `file_protest`, `protest_reply`, `protest_upload_ok` og `protest_videos` (samme innhold som i `schema.sql`). Ikke kjørt = skjemaet viser plass til én |
+| `supabase/synlige-svar.sql` | Svar og nye bevis i en sak er synlige for alle (`protest_reply` skriver `private` = false). Vurderinger, utkast og notater er fortsatt private (samme innhold som i `schema.sql`) |
 | `supabase/video.sql` | Opplasting av video i protester: bøtten `protest-video` i Supabase Storage, regler, `protest_upload_ok()` og `protest_videos()` (samme innhold som nederst i `schema.sql`) |
 
 Lenke per liga: `?liga=<lenkenavn>&side=schedule|standings|resultater|protester|forere|hall-of-fame&sak=<nr>` (`#protest` åpner skjemaet). Lenkenavn = `leagues.config.slug`, ellers laget av navnet (`slugify`); adresselinjen holdes i takt med liga/fane/sak (`syncUrl`). Lenkene vises under Oppsett liga.
@@ -104,7 +105,7 @@ Legg aldri inn `service_role`- eller secret-nøkkelen, og ingen e-postadresser, 
   Uten løpsslutt regnes den fra midnatt etter datoen. Runder uten dato har ingen frist. Samme regel i `file_protest` (SQL).
 - Svarfrist for den det protesteres mot: innsending (ved anke: anken) + `protests.responseH` timer (standard 24, 0 = ingen frist),
   `CORE.responseStatus`. Bare veiledende, ikke sperret i SQL: svar tas imot til saken er avgjort. Stewards må bekrefte for å
-  publisere før fristen når noen ikke har svart. Svar er private hendelser, så bare stewards ser hvem som har svart.
+  publisere før fristen når noen ikke har svart. Svar er åpne hendelser fra v1.13 (`synlige-svar.sql`), eldre svar er private; «Har svart / Har ikke svart» vises derfor bare for stewards.
 
 ## Design
 

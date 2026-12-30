@@ -233,7 +233,7 @@ const I18N = (() => {
     "Vent": "Wait", "Publiser likevel": "Publish anyway", "Ingen frist": "No deadline", "Svarfrist etter innsendt protest": "Reply deadline after protest is filed",
     "Svarfristen er tiden den det protesteres mot har til å svare og legge ved bevis. Svar tas imot til saken er avgjort, også etter fristen. Stewards får en advarsel hvis de avgjør saken før fristen er ute og noen ikke har svart. Ved anke regnes fristen fra anken.": "The reply deadline is the time the protested driver has to reply and attach evidence. Replies are accepted until the case is decided, also after the deadline. Stewards get a warning if they decide the case before the deadline while someone has not replied. For an appeal, the deadline is counted from the appeal.",
     "Legg til svar / bevis": "Add reply / evidence", "Legg til svar eller bevis": "Add a reply or evidence", "Svaret er sendt til stewards.": "The reply has been sent to the stewards.",
-    "Bare stewards ser svaret.": "Only stewards see the reply.", "Bare førerne i saken kan svare eller anke.": "Only the drivers in the case can reply or appeal.",
+    "Svaret vises for alle i sakshistorikken.": "The reply is shown to everyone in the case history.", "Bare førerne i saken kan svare eller anke.": "Only the drivers in the case can reply or appeal.",
     "{} Bare førerne i saken kan svare eller anke.": "{} Only the drivers in the case can reply or appeal.",
     "Nei, ikke mens saken er åpen": "No, not while the case is open", "den som anket": "the appellant",
     "Protestsystemet er ikke satt opp i databasen ennå. Kjør": "The protest system is not set up in the database yet. Run",

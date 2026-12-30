@@ -95,7 +95,7 @@ begin
     if p.status not in ('submitted', 'review', 'appealed') then
       raise exception 'Saken er avgjort. Du kan anke i stedet.'; end if;
     insert into public.protest_events (protest_id, league_id, kind, author, by_driver, round, token, text, video, private)
-    values (p.id, p.league_id, 'response', v_name, p_driver, p.round, 0, left(p_text, 4000), public.protest_vids(p_video), true);
+    values (p.id, p.league_id, 'response', v_name, p_driver, p.round, 0, left(p_text, 4000), public.protest_vids(p_video), false);
   elsif p_kind = 'appeal' then
     if p.status <> 'decided' then raise exception 'Bare avgjorte saker kan ankes.'; end if;
     if p.appeal_until is null then raise exception 'Denne avgjørelsen kan ikke ankes.'; end if;

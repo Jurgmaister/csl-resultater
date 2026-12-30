@@ -52,7 +52,7 @@ alter table public.protests add column if not exists against_num text not null d
 alter table public.protests add column if not exists against_more jsonb not null default '[]'::jsonb;  -- flere førere i samme protest: [{id, name}]
 create index if not exists protests_league_idx on public.protests(league_id);
 
--- Sakshistorikk. private = bare stewards ser innholdet.
+-- Sakshistorikk. private = bare stewards ser innholdet (vurderinger, utkast og svar sendt før v1.13).
 -- token: -1 når en protest eller anke sendes inn, +1 når den gis tilbake. Telles per fører per runde.
 create table if not exists public.protest_events (
   id          bigint generated always as identity primary key,
@@ -186,7 +186,7 @@ end;
 $$;
 grant execute on function public.file_protest(uuid, int, text, uuid, text, uuid, text, text, int, text, text, text, text, uuid[]) to anon, authenticated;
 
--- Svar eller nytt bevis før avgjørelsen (gratis, bare stewards ser det),
+-- Svar eller nytt bevis før avgjørelsen (koster ingen protest, synlig for alle i sakshistorikken),
 -- eller anke etter avgjørelsen (koster én protest, vises i sakshistorikken).
 -- p_driver må være en av de to førerne i saken.
 create or replace function public.protest_reply(p_protest uuid, p_driver uuid, p_kind text, p_text text, p_video text)
@@ -206,7 +206,7 @@ begin
     if p.status not in ('submitted', 'review', 'appealed') then
       raise exception 'Saken er avgjort. Du kan anke i stedet.'; end if;
     insert into public.protest_events (protest_id, league_id, kind, author, by_driver, round, token, text, video, private)
-    values (p.id, p.league_id, 'response', v_name, p_driver, p.round, 0, left(p_text, 4000), public.protest_vids(p_video), true);
+    values (p.id, p.league_id, 'response', v_name, p_driver, p.round, 0, left(p_text, 4000), public.protest_vids(p_video), false);
   elsif p_kind = 'appeal' then
     if p.status <> 'decided' then raise exception 'Bare avgjorte saker kan ankes.'; end if;
     if p.appeal_until is null then raise exception 'Denne avgjørelsen kan ikke ankes.'; end if;
